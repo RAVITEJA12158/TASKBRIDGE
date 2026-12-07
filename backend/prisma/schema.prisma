@@ -3,8 +3,9 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 enum Role {
@@ -89,6 +90,7 @@ model ProviderProfile {
   about              String  @default("")
   skills             String[]
   startingPrice      Int     @default(50000)
+  negotiationEnabled Boolean @default(true)
   ratingAvg          Float   @default(0)
   ratingCount        Int     @default(0)
   jobsDone           Int     @default(0)
@@ -265,7 +267,7 @@ model Review {
 
 model PlatformSetting {
   id             Int @id @default(1)
-  commissionRate Int @default(20)
+  commissionRate Int @default(15)
 }
 
 model WebhookEvent {

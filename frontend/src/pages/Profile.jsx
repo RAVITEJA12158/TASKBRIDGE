@@ -76,18 +76,23 @@ export default function Profile() {
               <label>Headline<input value={d.headline} onChange={set("headline")} /></label>
               <label>Location<input value={d.location} onChange={set("location")} /></label>
               <label>Starting price (₹)<input type="number" min="1" value={d.price} onChange={set("price")} /></label>
-              <Buttons onSave={() => save(() => patch({ name: d.name, headline: d.headline, location: d.location, startingPrice: Math.round(Number(d.price) * 100) }))} />
+              <fieldset className="price-setting"><legend>How should customers discuss price?</legend>
+                <label className={d.negotiationEnabled ? "price-choice selected" : "price-choice"}><input type="radio" name="negotiation" checked={d.negotiationEnabled} onChange={() => setD({ ...d, negotiationEnabled: true })} /><span><b>Open to offers</b><small>Customers can send a counteroffer.</small></span></label>
+                <label className={!d.negotiationEnabled ? "price-choice selected" : "price-choice"}><input type="radio" name="negotiation" checked={!d.negotiationEnabled} onChange={() => setD({ ...d, negotiationEnabled: false })} /><span><b>Fixed price</b><small>Customers can chat, but only you send price offers.</small></span></label>
+              </fieldset>
+              <Buttons onSave={() => save(() => patch({ name: d.name, headline: d.headline, location: d.location, startingPrice: Math.round(Number(d.price) * 100), negotiationEnabled: d.negotiationEnabled }))} />
             </div>
           ) : (
             <div className="card nopad">
               <div className="cover" />
               <div className="pin">
                 <Avatar name={p.user.name} />
-                {pen("intro", { name: p.user.name, headline: p.headline, location: p.location, price: p.startingPrice / 100 })}
+                {pen("intro", { name: p.user.name, headline: p.headline, location: p.location, price: p.startingPrice / 100, negotiationEnabled: p.negotiationEnabled })}
                 <div className="profile-name-line"><h1>{p.user.name}</h1>{p.verificationStatus === "VERIFIED" && <span className="verified-badge" title="TaskBridge reviewed this provider’s profile and portfolio"><span>✓</span> Profile reviewed</span>}</div>
                 {p.verificationStatus === "VERIFIED" && <p className="verification-caption">TaskBridge reviewed this profile and portfolio.</p>}
                 <div>{p.headline || (own ? "Add a headline" : "")}</div>
                 <div className="mut">{p.location} · ★ {p.ratingAvg || "New"} · {p.jobsDone} jobs done · <b>From {inr(p.startingPrice)}</b></div>
+                <span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to price offers" : "Fixed price"}</span>
               </div>
             </div>
           )}
@@ -147,10 +152,11 @@ export default function Profile() {
             </>
           ) : user?.role === "CUSTOMER" ? (
             <div className="card">
-              <h2>Message {p.user.name.split(" ")[0]}</h2>
-              <p className="mut">Describe what you need. You agree on a price in chat and pay only after you both accept an offer.</p>
-              <label>Your message<textarea value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
-              <button onClick={send} disabled={msg.trim().length < 2}>Send message</button>
+              <div className="eyebrow">Start a private conversation</div>
+              <h2>Chat with {p.user.name.split(" ")[0]}</h2>
+              <p className="mut">Share what you need. Chat and agree on scope first{p.negotiationEnabled ? ", then make or counter an offer" : ", then the provider will send a price offer"}. Payment starts only after you accept the final offer.</p>
+              <label>Your project message<textarea placeholder="A little context helps the provider understand what you need…" value={msg} onChange={(e) => setMsg(e.target.value)} /></label>
+              <button onClick={send} disabled={msg.trim().length < 2}>Start chat <span aria-hidden="true">→</span></button>
             </div>
           ) : !user ? (
             <div className="card"><h2>Want to hire {p.user.name.split(" ")[0]}?</h2><Link to="/login"><button>Sign in to message</button></Link></div>

@@ -20,7 +20,7 @@ const CHATTABLE = ["NEGOTIATING", "AGREED", ...ACTIVE, "DISPUTED"];
 // ---------- helpers ----------
 const FULL = {
   customer: { select: { id: true, name: true } },
-  provider: { select: { id: true, name: true } },
+  provider: { select: { id: true, name: true, provider: { select: { negotiationEnabled: true } } } },
   messages: { orderBy: { createdAt: "asc" }, include: { sender: { select: { name: true } } } },
   offers: { orderBy: { createdAt: "asc" } },
   agreement: { include: { payment: { include: { payout: true } } } },
@@ -100,6 +100,10 @@ r.post("/:id/offers", auth, role("CUSTOMER", "PROVIDER"), ah(async (req, res) =>
   if (d.deadline.getTime() < Date.now() - 86400000) throw new HttpError(400, "Deadline must be in the future");
   const job = await getJob(req.params.id, req.user);
   if (job.status !== "NEGOTIATING") throw new HttpError(409, "Offers can only be sent while negotiating");
+  if (req.user.id === job.customerId) {
+    const provider = await prisma.providerProfile.findUnique({ where: { userId: job.providerId }, select: { negotiationEnabled: true } });
+    if (!provider?.negotiationEnabled) throw new HttpError(403, "This provider has set a fixed price. You can still discuss the project in chat or accept the provider's offer.");
+  }
   await prisma.$transaction([
     prisma.offer.updateMany({ where: { jobId: job.id, status: "PENDING" }, data: { status: "COUNTERED" } }),
     prisma.offer.create({ data: { ...d, jobId: job.id, senderId: req.user.id } }),

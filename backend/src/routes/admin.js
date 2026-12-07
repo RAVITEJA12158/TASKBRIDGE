@@ -22,13 +22,6 @@ r.get("/overview", ah(async (_req, res) => {
   res.json({ paymentsReceived: paid._sum.amount || 0, commissionEarned: payouts._sum.commission || 0, payoutsPending: pending._sum.amount || 0, commissionRate: setting.commissionRate, jobsByStatus: jobs });
 }));
 
-r.put("/settings", ah(async (req, res) => {
-  const { commissionRate } = parse(z.object({ commissionRate: z.number().int().min(20).max(30) }), req.body);
-  const s = await prisma.platformSetting.upsert({ where: { id: 1 }, update: { commissionRate }, create: { id: 1, commissionRate } });
-  await audit(req.user.id, "settings.commission", { commissionRate });
-  res.json(s);
-}));
-
 r.get("/transactions", ah(async (_req, res) => {
   res.json(await prisma.payment.findMany({ orderBy: { createdAt: "desc" }, take: 100, include: { payout: true, agreement: { select: { commissionRate: true, job: { select: { id: true, title: true } } } } } }));
 }));

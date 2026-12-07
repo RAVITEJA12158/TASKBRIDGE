@@ -8,14 +8,13 @@ export default function Admin() {
   const [disputes, setDisputes] = useState([]);
   const [provs, setProvs] = useState([]);
   const [reviews, setReviews] = useState([]);
-  const [rate, setRate] = useState(20);
   const [acc, setAcc] = useState({});
   const [reviewNotes, setReviewNotes] = useState({});
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
 
   const load = () => Promise.all([api("/admin/overview"), api("/admin/transactions"), api("/admin/disputes"), api("/admin/providers"), api("/admin/verification-requests")])
-    .then(([o, t, d, p, v]) => { setOv(o); setRate(o.commissionRate); setTx(t); setDisputes(d); setProvs(p); setReviews(v); })
+    .then(([o, t, d, p, v]) => { setOv(o); setTx(t); setDisputes(d); setProvs(p); setReviews(v); })
     .catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   const act = async (fn, ok) => { setErr(""); setNote(""); try { await fn(); if (ok) setNote(ok); await load(); } catch (e) { setErr(e.message); } };
@@ -34,8 +33,8 @@ export default function Admin() {
 
       <div className="card">
         <h2>Commission rate</h2>
-        <div className="row2"><input type="number" min="20" max="30" value={rate} onChange={(e) => setRate(e.target.value)} aria-label="Commission percent" /><button onClick={() => act(() => api("/admin/settings", { method: "PUT", body: { commissionRate: Number(rate) } }), "Saved")}>Save</button></div>
-        <p className="mut">Allowed range 20–30%. Existing agreements keep the rate they were signed with.</p>
+        <div className="commission-display"><b>{ov.commissionRate}%</b><span>flat platform fee on completed work</span></div>
+        <p className="mut">The fee is shown to providers before they take on work. Existing agreements keep the rate they were signed with.</p>
       </div>
 
       <div className="card scroll">

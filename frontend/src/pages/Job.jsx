@@ -107,7 +107,8 @@ export default function Job() {
                 <button disabled={!text.trim()} onClick={() => act(() => post("/messages", { body: text }).then(() => setText("")))}>Send</button>
               </div>
             )}
-            {live && (
+            {live && isCustomer && !job.provider.provider?.negotiationEnabled && <p className="fixed-price-note">This provider uses fixed pricing. Keep chatting here; they’ll send you a clear offer to review.</p>}
+            {live && (isProvider || job.provider.provider?.negotiationEnabled) && (
               <details>
                 <summary>Send a price offer</summary>
                 <div className="fl">

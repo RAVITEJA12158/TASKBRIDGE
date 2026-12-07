@@ -15,7 +15,7 @@ async function provider(name, email, p) {
 }
 
 async function main() {
-  await prisma.platformSetting.upsert({ where: { id: 1 }, update: {}, create: { id: 1, commissionRate: 20 } });
+  await prisma.platformSetting.upsert({ where: { id: 1 }, update: { commissionRate: 15 }, create: { id: 1, commissionRate: 15 } });
   await prisma.user.upsert({ where: { email: "admin@taskbridge.dev" }, update: {}, create: { name: "Admin", email: "admin@taskbridge.dev", role: "ADMIN", passwordHash: hash("Admin@12345") } });
   await prisma.user.upsert({ where: { email: "asha@demo.dev" }, update: {}, create: { name: "Asha Verma", email: "asha@demo.dev", role: "CUSTOMER", passwordHash: hash("Demo@12345") } });
 

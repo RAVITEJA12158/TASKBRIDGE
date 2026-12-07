@@ -25,36 +25,52 @@ export default function Providers() {
   return (
     <>
       {isProvider ? (
-        <section className="hero hero-row">
+        <section className="hero hero-row provider-hero">
           <div>
             <div className="eyebrow">Provider workspace</div>
             <h1>Great work deserves great clients.</h1>
             <p>Build a profile that shows what you do best, then keep every conversation, offer and delivery organized in one place.</p>
           </div>
-          <div className="hero-side">
-            <b>Your next step</b>
-            <span>Complete your public profile so customers can discover and hire you.</span>
-            <div style={{ marginTop: 14 }}><Link to={`/providers/${user.id}`}><button className="light-cta">Edit my profile</button></Link></div>
+          <div className="hero-side provider-guide">
+            <div className="provider-guide-top"><span>PROVIDER QUICK GUIDE</span><span className="provider-guide-mark">↗</span></div>
+            <div className="provider-fee"><b>15<span>%</span></b><span>platform fee<br />on completed work</span></div>
+            <div className="provider-guide-line"><span>01</span><span><b>Build a complete profile</b><small>Clear services and real work samples</small></span></div>
+            <div className="provider-guide-line"><span>02</span><span><b>Keep work in TaskBridge</b><small>Chat, agree terms and deliver here</small></span></div>
+            <div className="provider-guide-line"><span>03</span><span><b>Set your price style</b><small>Choose fixed price or allow negotiation</small></span></div>
+            <Link to={`/providers/${user.id}`}><button className="provider-guide-cta">Edit provider profile <span aria-hidden="true">→</span></button></Link>
           </div>
         </section>
       ) : (
-        <section className="hero hero-row">
+        <section className="hero hero-row customer-hero">
           <div>
-            <div className="eyebrow">Good work starts with the right person</div>
-            <h1>Find your person for the work that matters.</h1>
-            <p>Meet independent experts, talk through your project and agree on a clear price before you pay.</p>
+            <div className="eyebrow"><span className="eyebrow-spark">✳</span> A better way to get things done</div>
+            <h1>Big idea?<br /><em>Meet your person.</em></h1>
+            <p>Find skilled independent experts, talk through the details, and agree on the work before you begin.</p>
             <div className="hero-search">
               <span className="hero-search-icon" aria-hidden="true">⌕</span>
               <input aria-label="Search experts by skill or name" placeholder="What do you need help with? Try “a website”" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") document.getElementById("expert-list")?.scrollIntoView({ behavior: "smooth" }); }} />
               <button onClick={() => document.getElementById("expert-list")?.scrollIntoView({ behavior: "smooth" })}>Explore experts <span aria-hidden="true">→</span></button>
             </div>
           </div>
-          <div className="hero-side">
-            <b>Thoughtful work. Clear agreements.</b>
-            <span>Chat first, approve the offer together, and release payment when the work is done.</span>
+          <div className="hero-showcase" aria-label="Popular services on TaskBridge">
+            <div className="showcase-orbit" />
+            <div className="showcase-label"><span className="showcase-dot" /> YOUR NEXT GREAT COLLABORATION</div>
+            <div className="showcase-card showcase-main"><div className="showcase-art"><span className="art-sun" /><span className="art-shape art-shape-one" /><span className="art-shape art-shape-two" /><span className="art-line" /></div><div className="showcase-card-meta"><span><b>Brand identity</b><small>Make your idea unforgettable</small></span><i>✳</i></div></div>
+            <div className="showcase-float float-top"><span className="float-icon">✎</span><span><b>Words that work</b><small>Writing &amp; editing</small></span></div>
+            <div className="showcase-float float-bottom"><span className="float-icon float-icon-lilac">⌘</span><span><b>Built for your next</b><small>Web &amp; software</small></span></div>
+            <div className="showcase-caption">Good things happen when the right people meet.</div>
           </div>
         </section>
       )}
+
+      {!isProvider && <section className="market-promise" aria-label="How TaskBridge works">
+        <div className="promise-item"><span className="promise-number">01</span><span><b>Find your fit</b><small>Browse real people and their work</small></span></div>
+        <span className="promise-divider" />
+        <div className="promise-item"><span className="promise-number">02</span><span><b>Talk it through</b><small>Agree on the details together</small></span></div>
+        <span className="promise-divider" />
+        <div className="promise-item"><span className="promise-number">03</span><span><b>Make it happen</b><small>Approve the work when it is done</small></span></div>
+        <span className="promise-note">A little more human, by design <span>✳</span></span>
+      </section>}
 
       <div className="market-head">
         <div><div className="eyebrow">The TaskBridge community</div><h2>{isProvider ? "Explore the expert community" : "Meet independent experts"}</h2><p className="mut" style={{ margin: 0 }}>{isProvider ? "See how other professionals present their work and services." : "Browse trusted people and find the right fit for your project."}</p></div>
@@ -84,7 +100,7 @@ export default function Providers() {
                   <div className="provider-meta">{p.location || "Remote"} <span className="dot">·</span> {p.jobsDone} projects completed</div>
                   <div className="mut sk">{p.skills.slice(0, 5).join("  ·  ")}</div>
                 </div>
-                <div className="pc"><span className="mut">Starting at</span><b>{inr(p.startingPrice)}</b><span className="view-profile">View profile <span aria-hidden="true">→</span></span></div>
+                <div className="pc"><span className="mut">Starting at</span><b>{inr(p.startingPrice)}</b><span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to offers" : "Fixed price"}</span><span className="view-profile">View profile <span aria-hidden="true">→</span></span></div>
               </article>
             </Link>
           ))}

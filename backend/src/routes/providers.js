@@ -5,7 +5,7 @@ import { ah, HttpError, parse } from "../lib/http.js";
 import { auth, role } from "../lib/auth.js";
 
 const r = Router();
-const card = { userId: true, headline: true, location: true, about: true, skills: true, startingPrice: true, ratingAvg: true, ratingCount: true, jobsDone: true, verificationStatus: true, user: { select: { name: true } } };
+const card = { userId: true, headline: true, location: true, about: true, skills: true, startingPrice: true, negotiationEnabled: true, ratingAvg: true, ratingCount: true, jobsDone: true, verificationStatus: true, user: { select: { name: true } } };
 
 async function flagProfileChanged(userId) {
   const p = await prisma.providerProfile.findUnique({ where: { userId }, select: { verificationStatus: true } });
@@ -37,6 +37,7 @@ const profileSchema = z.object({
   about: z.string().trim().max(3000).optional(),
   skills: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   startingPrice: z.number().int().min(100).max(100000000).optional(),
+  negotiationEnabled: z.boolean().optional(),
   name: z.string().trim().min(2).max(80).optional(),
 });
 
@@ -44,7 +45,9 @@ r.patch("/me", auth, role("PROVIDER"), ah(async (req, res) => {
   const { name, ...rest } = parse(profileSchema, req.body);
   if (name) await prisma.user.update({ where: { id: req.user.id }, data: { name } });
   const p = await prisma.providerProfile.update({ where: { userId: req.user.id }, data: rest, select: card });
-  await flagProfileChanged(req.user.id);
+  if (name || rest.headline !== undefined || rest.location !== undefined || rest.about !== undefined || rest.skills !== undefined || rest.startingPrice !== undefined) {
+    await flagProfileChanged(req.user.id);
+  }
   res.json(p);
 }));
 
