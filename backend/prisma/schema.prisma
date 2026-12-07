@@ -1,0 +1,286 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  PROVIDER
+  ADMIN
+}
+
+enum JobStatus {
+  NEGOTIATING
+  AGREED
+  IN_PROGRESS
+  SUBMITTED
+  REVISION_REQUESTED
+  COMPLETED
+  CANCELLED
+  DISPUTED
+}
+
+enum OfferStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  COUNTERED
+}
+
+enum PaymentStatus {
+  CREATED
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum PayoutStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+}
+
+enum DisputeStatus {
+  OPEN
+  RELEASED
+  REFUNDED
+}
+
+enum MessageKind {
+  TEXT
+  SYSTEM
+}
+
+enum ProviderVerificationStatus {
+  NOT_REQUESTED
+  PENDING
+  VERIFIED
+  NEEDS_CHANGES
+}
+
+// Money is always stored as integer paise (1 INR = 100 paise).
+
+model User {
+  id           String   @id @default(cuid())
+  name         String
+  email        String   @unique
+  passwordHash String
+  role         Role
+  createdAt    DateTime @default(now())
+
+  provider     ProviderProfile?
+  customerJobs Job[]            @relation("JobCustomer")
+  providerJobs Job[]            @relation("JobProvider")
+  messages     Message[]
+  offers       Offer[]
+  auditLogs    AuditLog[]
+}
+
+model ProviderProfile {
+  userId             String  @id
+  user               User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  headline           String  @default("")
+  location           String  @default("")
+  about              String  @default("")
+  skills             String[]
+  startingPrice      Int     @default(50000)
+  ratingAvg          Float   @default(0)
+  ratingCount        Int     @default(0)
+  jobsDone           Int     @default(0)
+  razorpayAccountId  String?
+  verificationStatus ProviderVerificationStatus @default(NOT_REQUESTED)
+  verificationRequestedAt DateTime?
+  verifiedAt         DateTime?
+  verificationNote   String  @default("")
+
+  works   PortfolioItem[]
+  reviews Review[]
+}
+
+model PortfolioItem {
+  id          String          @id @default(cuid())
+  providerId  String
+  provider    ProviderProfile @relation(fields: [providerId], references: [userId], onDelete: Cascade)
+  title       String
+  description String          @default("")
+  link        String?
+  createdAt   DateTime        @default(now())
+
+  @@index([providerId])
+}
+
+model Job {
+  id         String    @id @default(cuid())
+  title      String
+  customerId String
+  providerId String
+  customer   User      @relation("JobCustomer", fields: [customerId], references: [id])
+  provider   User      @relation("JobProvider", fields: [providerId], references: [id])
+  status     JobStatus @default(NEGOTIATING)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  messages     Message[]
+  offers       Offer[]
+  agreement    Agreement?
+  deliverables Deliverable[]
+  dispute      Dispute?
+  review       Review?
+
+  @@index([customerId])
+  @@index([providerId])
+}
+
+model Message {
+  id        String      @id @default(cuid())
+  jobId     String
+  job       Job         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  senderId  String?
+  sender    User?       @relation(fields: [senderId], references: [id])
+  kind      MessageKind @default(TEXT)
+  body      String
+  createdAt DateTime    @default(now())
+
+  @@index([jobId, createdAt])
+}
+
+model Offer {
+  id        String      @id @default(cuid())
+  jobId     String
+  job       Job         @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  senderId  String
+  sender    User        @relation(fields: [senderId], references: [id])
+  amount    Int
+  deadline  DateTime
+  revisions Int
+  status    OfferStatus @default(PENDING)
+  createdAt DateTime    @default(now())
+
+  @@index([jobId])
+}
+
+// Created when both parties have accepted the same offer. Price, deadline,
+// revisions and commission are frozen here and never change afterwards.
+model Agreement {
+  id                   String   @id @default(cuid())
+  jobId                String   @unique
+  job                  Job      @relation(fields: [jobId], references: [id])
+  offerId              String   @unique
+  amount               Int
+  commissionRate       Int
+  commissionAmount     Int
+  providerAmount       Int
+  deadline             DateTime
+  revisions            Int
+  revisionsLeft        Int
+  customerAcceptedAt   DateTime
+  providerAcceptedAt   DateTime
+  createdAt            DateTime @default(now())
+
+  payment Payment?
+}
+
+model Payment {
+  id                 String        @id @default(cuid())
+  agreementId        String        @unique
+  agreement          Agreement     @relation(fields: [agreementId], references: [id])
+  amount             Int
+  currency           String        @default("INR")
+  razorpayOrderId    String        @unique
+  razorpayPaymentId  String?       @unique
+  status             PaymentStatus @default(CREATED)
+  paidAt             DateTime?
+  createdAt          DateTime      @default(now())
+
+  payout Payout?
+}
+
+model Payout {
+  id                 String       @id @default(cuid())
+  paymentId          String       @unique
+  payment            Payment      @relation(fields: [paymentId], references: [id])
+  providerId         String
+  amount             Int
+  commission         Int
+  status             PayoutStatus @default(PENDING)
+  razorpayTransferId String?      @unique
+  failureReason      String?
+  paidAt             DateTime?
+  createdAt          DateTime     @default(now())
+
+  @@index([status])
+}
+
+model Deliverable {
+  id        String            @id @default(cuid())
+  jobId     String
+  job       Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  link      String?
+  note      String            @default("")
+  createdAt DateTime          @default(now())
+  files     DeliverableFile[]
+
+  @@index([jobId])
+}
+
+model DeliverableFile {
+  id            String      @id @default(cuid())
+  deliverableId String
+  deliverable   Deliverable @relation(fields: [deliverableId], references: [id], onDelete: Cascade)
+  name          String
+  mime          String
+  size          Int
+  path          String
+}
+
+model Dispute {
+  id         String        @id @default(cuid())
+  jobId      String        @unique
+  job        Job           @relation(fields: [jobId], references: [id])
+  raisedById String
+  reason     String
+  status     DisputeStatus @default(OPEN)
+  createdAt  DateTime      @default(now())
+  resolvedAt DateTime?
+}
+
+model Review {
+  id         String          @id @default(cuid())
+  jobId      String          @unique
+  job        Job             @relation(fields: [jobId], references: [id])
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [userId])
+  reviewerId String
+  rating     Int
+  comment    String          @default("")
+  createdAt  DateTime        @default(now())
+
+  @@index([providerId])
+}
+
+model PlatformSetting {
+  id             Int @id @default(1)
+  commissionRate Int @default(20)
+}
+
+model WebhookEvent {
+  id        String   @id
+  type      String
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String?
+  actor     User?    @relation(fields: [actorId], references: [id])
+  action    String
+  meta      Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
