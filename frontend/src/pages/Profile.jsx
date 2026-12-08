@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, inr } from "../api";
 import { useAuth } from "../auth.jsx";
@@ -16,13 +16,17 @@ export default function Profile() {
   const [d, setD] = useState({});
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
+  const [verificationForm, setVerificationForm] = useState({ legalName: "", phone: "", idType: "PAN", accountHolder: "", accountNumber: "", ifsc: "", accountType: "SAVINGS", consent: false, bankConsent: false });
+  const [verificationFiles, setVerificationFiles] = useState([]);
+  const [submittingVerification, setSubmittingVerification] = useState(false);
+  const verificationFileInput = useRef(null);
   const own = user?.id === id;
 
   const load = async () => {
     try {
       const profile = await api(`/providers/${id}`);
       setP(profile);
-      if (own) setVerification(await api("/providers/me/verification"));
+      if (own) setVerification(await api("/verification/me"));
     } catch (e) { setErr(e.message); }
   };
   useEffect(() => { load(); }, [id, own]);
@@ -33,7 +37,6 @@ export default function Profile() {
   };
   const patch = (body) => api("/providers/me", { method: "PATCH", body });
   const set = (k) => (e) => setD({ ...d, [k]: e.target.value });
-
   async function send() {
     try {
       const r = await api("/jobs", { method: "POST", body: { providerId: id, message: msg } });
@@ -41,10 +44,21 @@ export default function Profile() {
     } catch (e) { setErr(e.message); }
   }
 
-  async function requestVerification() {
+  async function requestVerification(e) {
+    e.preventDefault();
     setErr("");
-    try { await api("/providers/me/verification-request", { method: "POST" }); await load(); }
-    catch (e) { setErr(e.message); }
+    setSubmittingVerification(true);
+    try {
+      const form = new FormData();
+      Object.entries(verificationForm).forEach(([key, value]) => form.append(key, String(value)));
+      verificationFiles.forEach((file) => form.append("documents", file));
+      await api("/verification/me", { method: "POST", form });
+      setVerificationFiles([]);
+      setVerificationForm({ legalName: "", phone: "", idType: "PAN", accountHolder: "", accountNumber: "", ifsc: "", accountType: "SAVINGS", consent: false, bankConsent: false });
+      if (verificationFileInput.current) verificationFileInput.current.value = "";
+      await load();
+    } catch (e) { setErr(e.message); }
+    finally { setSubmittingVerification(false); }
   }
 
   if (!p) return err ? <Err>{err}</Err> : <p className="mut">Loading…</p>;
@@ -66,7 +80,7 @@ export default function Profile() {
   return (
     <>
       {!own && <><Link to="/"><button className="o">← All providers</button></Link><br /><br /></>}
-      <div className="cols">
+      <div className={own ? "cols own-profile" : "cols"}>
         <div>
           <Err>{err}</Err>
           {ed === "intro" ? (
@@ -88,8 +102,8 @@ export default function Profile() {
               <div className="pin">
                 <Avatar name={p.user.name} />
                 {pen("intro", { name: p.user.name, headline: p.headline, location: p.location, price: p.startingPrice / 100, negotiationEnabled: p.negotiationEnabled })}
-                <div className="profile-name-line"><h1>{p.user.name}</h1>{p.verificationStatus === "VERIFIED" && <span className="verified-badge" title="TaskBridge reviewed this provider’s profile and portfolio"><span>✓</span> Profile reviewed</span>}</div>
-                {p.verificationStatus === "VERIFIED" && <p className="verification-caption">TaskBridge reviewed this profile and portfolio.</p>}
+                <div className="profile-name-line"><h1>{p.user.name}</h1>{p.verificationStatus === "VERIFIED" ? <span className="verified-badge" title="TaskBridge reviewed this provider’s identity documents"><span>✓</span> Verified</span> : <span className="unverified-badge">{p.verificationStatus === "PENDING" ? "Verification pending" : "Not verified"}</span>}</div>
+                {p.verificationStatus === "VERIFIED" && <p className="verification-caption">Identity reviewed by TaskBridge.</p>}
                 <div>{p.headline || (own ? "Add a headline" : "")}</div>
                 <div className="mut">{p.location} · ★ {p.ratingAvg || "New"} · {p.jobsDone} jobs done · <b>From {inr(p.startingPrice)}</b></div>
                 <span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to price offers" : "Fixed price"}</span>
@@ -138,14 +152,28 @@ export default function Profile() {
         <aside>
           {own ? (
             <>
-              <div className="card verification-card">
-                <div className="eyebrow">Trust on TaskBridge</div>
-                <h2>{verification?.verificationStatus === "VERIFIED" ? "Your profile is reviewed" : verification?.verificationStatus === "PENDING" ? "Your profile is in review" : verification?.verificationStatus === "NEEDS_CHANGES" ? "A few updates are needed" : "Request a profile review"}</h2>
-                {verification?.verificationStatus === "VERIFIED" ? <><div className="verified-badge"><span>✓</span> Profile reviewed</div><p className="mut" style={{ marginTop: 12 }}>Customers can see that TaskBridge reviewed your public profile and portfolio.</p></> : verification?.verificationStatus === "PENDING" ? <p className="mut">Your public profile and work samples are in the review queue. We’ll update this status when the review is complete.</p> : <>
-                  {verification?.verificationStatus === "NEEDS_CHANGES" && <div className="review-feedback"><b>Review note</b><br />{verification.verificationNote}</div>}
-                  <p className="mut">A reviewer checks your public profile and portfolio. This review does not include identity or background checks.</p>
-                  <ul className="verification-checklist"><li className={p.headline.trim().length >= 8 ? "complete" : ""}>A clear service headline</li><li className={p.about.trim().length >= 80 ? "complete" : ""}>An about section with at least 80 characters</li><li className={p.skills.length ? "complete" : ""}>At least one skill</li><li className={p.works.length ? "complete" : ""}>At least one work sample</li></ul>
-                  <button disabled={p.headline.trim().length < 8 || p.about.trim().length < 80 || !p.skills.length || !p.works.length} onClick={requestVerification}>{verification?.verificationStatus === "NEEDS_CHANGES" ? "Resubmit for review" : "Request profile review"}</button>
+              <div className="card verification-card" id="verification">
+                <div className="eyebrow">Provider verification</div>
+                <h2>{verification?.verificationStatus === "VERIFIED" ? "You’re verified" : verification?.verificationStatus === "PENDING" ? "Verification in progress" : "Get verified"}</h2>
+                {verification?.verificationStatus === "VERIFIED" ? <><div className="verified-badge"><span>✓</span> Verified</div><p className="mut" style={{ marginTop: 12 }}>Your identity documents were reviewed. Customers can pay you after Razorpay Route onboarding is complete.</p></> : verification?.verificationStatus === "PENDING" ? <><p className="mut">Your identity documents are with the verification team. We’ll update your status after review.</p><p className="mut">Submitted {verification.request?.createdAt ? new Date(verification.request.createdAt).toLocaleDateString() : "recently"}</p></> : <>
+                  {verification?.request?.rejectionReason && <div className="review-feedback"><b>What needs attention</b><br />{verification.request.rejectionReason}</div>}
+                  <p className="mut">Submit one accepted ID document and your bank account details. Scans are available to verification staff only and deleted after the decision.</p>
+                  <form className="verification-form" onSubmit={requestVerification}>
+                    <label>Legal name<input required minLength={2} maxLength={100} value={verificationForm.legalName} onChange={(e) => setVerificationForm({ ...verificationForm, legalName: e.target.value })} autoComplete="name" /></label>
+                    <label>Mobile number<input required type="tel" placeholder="9876543210" value={verificationForm.phone} onChange={(e) => setVerificationForm({ ...verificationForm, phone: e.target.value })} autoComplete="tel" /></label>
+                    <label>ID document type<select value={verificationForm.idType} onChange={(e) => setVerificationForm({ ...verificationForm, idType: e.target.value })}><option value="PAN">PAN card</option><option value="PASSPORT">Passport</option><option value="DRIVING_LICENSE">Driving licence</option><option value="VOTER_ID">Voter ID</option></select></label>
+                    <label>ID scan<input ref={verificationFileInput} required type="file" accept=".pdf,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg" multiple onChange={(e) => { const next = [...e.target.files]; if (next.length > 3) { setErr("Choose up to 3 documents"); setVerificationFiles([]); e.target.value = ""; } else if (next.some((file) => file.size > 8 * 1024 * 1024)) { setErr("Each document must be 8 MB or smaller"); setVerificationFiles([]); e.target.value = ""; } else { setErr(""); setVerificationFiles(next); } }} /><small>PDF, PNG or JPEG · up to 3 files · 8 MB each</small></label>
+                    <div className="verification-bank-title">Payout bank account</div>
+                    <label>Account holder name<input required minLength={2} maxLength={100} value={verificationForm.accountHolder} onChange={(e) => setVerificationForm({ ...verificationForm, accountHolder: e.target.value })} autoComplete="name" /></label>
+                    <label>Account number<input required inputMode="numeric" autoComplete="off" value={verificationForm.accountNumber} onChange={(e) => setVerificationForm({ ...verificationForm, accountNumber: e.target.value.replace(/\D/g, "").slice(0, 18) })} /></label>
+                    <div className="fl"><label>IFSC<input required maxLength={11} value={verificationForm.ifsc} onChange={(e) => setVerificationForm({ ...verificationForm, ifsc: e.target.value.toUpperCase() })} autoComplete="off" /></label><label>Account type<select value={verificationForm.accountType} onChange={(e) => setVerificationForm({ ...verificationForm, accountType: e.target.value })}><option value="SAVINGS">Savings</option><option value="CURRENT">Current</option></select></label></div>
+                    <label className="verification-consent"><input type="checkbox" checked={verificationForm.consent} onChange={(e) => setVerificationForm({ ...verificationForm, consent: e.target.checked })} /> I consent to TaskBridge using these details and ID documents to review my provider account.</label>
+                    <label className="verification-consent"><input type="checkbox" checked={verificationForm.bankConsent} onChange={(e) => setVerificationForm({ ...verificationForm, bankConsent: e.target.checked })} /> I consent to sharing my payout bank details with Razorpay for linked-account onboarding and payments.</label>
+                    <p className="verification-security-note">Payout details are encrypted and visible only to founders while your Razorpay Route linked account is set up. We delete them from TaskBridge after setup; Razorpay handles its own payout KYC.</p>
+                    {(!verificationFiles.length || !verificationForm.consent || !verificationForm.bankConsent) && <p className="verification-blocked">Add at least one ID scan and accept both consent statements to submit.</p>}
+                    <button type="submit" disabled={submittingVerification || !verificationFiles.length || !verificationForm.consent || !verificationForm.bankConsent}>{submittingVerification ? "Submitting…" : verification?.verificationStatus === "NEEDS_CHANGES" ? "Resubmit verification" : "Submit for verification"}</button>
+                  </form>
+                  <div className="review-feedback"><b>Before real users:</b> Get legal advice on collecting identity documents and personal data under Indian law.</div>
                 </>}
               </div>
               <div className="card"><h2>Your public profile</h2><p className="mut">This is what customers see. Select the edit icon on any section to update it.</p></div>

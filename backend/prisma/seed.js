@@ -17,6 +17,7 @@ async function provider(name, email, p) {
 async function main() {
   await prisma.platformSetting.upsert({ where: { id: 1 }, update: { commissionRate: 15 }, create: { id: 1, commissionRate: 15 } });
   await prisma.user.upsert({ where: { email: "admin@taskbridge.dev" }, update: {}, create: { name: "Admin", email: "admin@taskbridge.dev", role: "ADMIN", passwordHash: hash("Admin@12345") } });
+  await prisma.user.upsert({ where: { email: "reviewer@taskbridge.dev" }, update: {}, create: { name: "Reviewer", email: "reviewer@taskbridge.dev", role: "REVIEWER", passwordHash: hash("Reviewer@12345") } });
   await prisma.user.upsert({ where: { email: "asha@demo.dev" }, update: {}, create: { name: "Asha Verma", email: "asha@demo.dev", role: "CUSTOMER", passwordHash: hash("Demo@12345") } });
 
   await provider("Ravi Kumar", "ravi@demo.dev", {
@@ -37,7 +38,7 @@ async function main() {
     ratingAvg: 4.9, ratingCount: 28, jobsDone: 28,
     works: { create: [{ title: "Landing page for a tutoring centre", description: "Responsive React page, live in three days." }] },
   });
-  console.log("Seeded. Logins: admin@taskbridge.dev / Admin@12345, asha@demo.dev and ravi@demo.dev / Demo@12345");
+  console.log("Seeded. Logins: admin@taskbridge.dev / Admin@12345, reviewer@taskbridge.dev / Reviewer@12345, asha@demo.dev and ravi@demo.dev / Demo@12345");
 }
 
 main().finally(() => prisma.$disconnect());

@@ -16,6 +16,9 @@ export async function sendPayout(payoutId) {
   if (!p || !["PENDING", "FAILED"].includes(p.status)) return p;
 
   const profile = await prisma.providerProfile.findUnique({ where: { userId: p.providerId } });
+  if (profile?.verificationStatus !== "VERIFIED") {
+    return prisma.payout.update({ where: { id: p.id }, data: { status: "PENDING", failureReason: "Provider verification is required before payout" } });
+  }
   if (!profile?.razorpayAccountId) {
     return prisma.payout.update({ where: { id: p.id }, data: { status: "PENDING", failureReason: "Provider has no Razorpay linked account yet" } });
   }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api, inr } from "../api";
 import { Pill, Err } from "../components/Bits.jsx";
 
@@ -7,14 +8,12 @@ export default function Admin() {
   const [tx, setTx] = useState([]);
   const [disputes, setDisputes] = useState([]);
   const [provs, setProvs] = useState([]);
-  const [reviews, setReviews] = useState([]);
   const [acc, setAcc] = useState({});
-  const [reviewNotes, setReviewNotes] = useState({});
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
 
-  const load = () => Promise.all([api("/admin/overview"), api("/admin/transactions"), api("/admin/disputes"), api("/admin/providers"), api("/admin/verification-requests")])
-    .then(([o, t, d, p, v]) => { setOv(o); setTx(t); setDisputes(d); setProvs(p); setReviews(v); })
+  const load = () => Promise.all([api("/admin/overview"), api("/admin/transactions"), api("/admin/disputes"), api("/admin/providers")])
+    .then(([o, t, d, p]) => { setOv(o); setTx(t); setDisputes(d); setProvs(p); })
     .catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   const act = async (fn, ok) => { setErr(""); setNote(""); try { await fn(); if (ok) setNote(ok); await load(); } catch (e) { setErr(e.message); } };
@@ -73,26 +72,7 @@ export default function Admin() {
         {disputes.length === 0 && <p className="mut">No disputes.</p>}
       </div>
 
-      <div className="card">
-        <div className="row"><div><div className="eyebrow">Trust &amp; quality</div><h2>Provider profile reviews</h2></div><span className="pill">{reviews.filter((p) => p.verificationStatus === "PENDING").length} waiting</span></div>
-        <p className="mut">Review public profile details and work samples. “Verified” means TaskBridge reviewed the provider’s profile and portfolio; it does not mean identity or background checks were completed.</p>
-        {reviews.map((p) => (
-          <div className="verification-review" key={p.userId}>
-            <div className="review-head">
-              <div><b>{p.user.name}</b><span className="mut"> · {p.user.email}</span><div className="mut">Joined {new Date(p.user.createdAt).toLocaleDateString()} · {p.jobsDone} completed jobs · {p.ratingCount ? `★ ${p.ratingAvg} (${p.ratingCount} reviews)` : "No reviews yet"}</div></div>
-              <Pill s={p.verificationStatus} />
-            </div>
-            <h3>{p.headline || "No headline"}</h3>
-            <p className="mut">{p.location || "No location"} · {p.skills.join(" · ") || "No skills listed"}</p>
-            <p>{p.about}</p>
-            <div className="review-work-grid">{p.works.map((w) => <div className="review-work" key={w.id}><b>{w.title}</b><p className="mut">{w.description}</p>{w.link && <a href={w.link} target="_blank" rel="noopener noreferrer">Open work sample ↗</a>}</div>)}</div>
-            {p.verificationStatus === "NEEDS_CHANGES" && <div className="review-feedback"><b>Previous review note</b><br />{p.verificationNote}</div>}
-            <label>Review note (required to request changes)<textarea value={reviewNotes[p.userId] || ""} onChange={(e) => setReviewNotes({ ...reviewNotes, [p.userId]: e.target.value })} placeholder="Tell the provider what to update" /></label>
-            <div className="row2"><button onClick={() => act(() => api(`/admin/verification/${p.userId}`, { method: "PATCH", body: { status: "VERIFIED" } }), `${p.user.name} is now profile verified`)}>Approve profile</button><button className="o" disabled={(reviewNotes[p.userId] || "").trim().length < 5} onClick={() => act(() => api(`/admin/verification/${p.userId}`, { method: "PATCH", body: { status: "NEEDS_CHANGES", note: reviewNotes[p.userId] } }), `Review notes sent to ${p.user.name}`)}>Request changes</button></div>
-          </div>
-        ))}
-        {reviews.length === 0 && <div className="empty compact-empty"><b>No profiles waiting for review</b><p className="mut">New provider requests will appear here.</p></div>}
-      </div>
+      <div className="card row"><div><div className="eyebrow">Identity and payout setup</div><h2>Provider verification</h2><p className="mut">Review ID documents and prepare approved providers for Razorpay Route.</p></div><Link to="/verification"><button className="o">Open verification queue</button></Link></div>
 
       <div className="card">
         <h2>Provider payout accounts</h2>

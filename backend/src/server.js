@@ -12,6 +12,7 @@ import providerRoutes from "./routes/providers.js";
 import jobRoutes from "./routes/jobs.js";
 import paymentRoutes, { webhook } from "./routes/payments.js";
 import adminRoutes from "./routes/admin.js";
+import verificationRoutes from "./routes/verification.js";
 
 fs.mkdirSync(config.uploadDir, { recursive: true });
 
@@ -30,6 +31,7 @@ app.use(express.json({ limit: "100kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.use("/api/auth", rateLimit({ windowMs: 15 * 60 * 1000, limit: 60 }), authRoutes);
 app.use("/api/providers", providerRoutes);
+app.use("/api/verification", verificationRoutes);
 app.use("/api/jobs", jobRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/admin", adminRoutes);

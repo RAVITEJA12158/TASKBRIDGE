@@ -12,6 +12,7 @@ enum Role {
   CUSTOMER
   PROVIDER
   ADMIN
+  REVIEWER
 }
 
 enum JobStatus {
@@ -64,6 +65,19 @@ enum ProviderVerificationStatus {
   NEEDS_CHANGES
 }
 
+enum VerificationIdType {
+  PAN
+  PASSPORT
+  DRIVING_LICENSE
+  VOTER_ID
+}
+
+enum VerificationDecision {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 // Money is always stored as integer paise (1 INR = 100 paise).
 
 model User {
@@ -80,6 +94,7 @@ model User {
   messages     Message[]
   offers       Offer[]
   auditLogs    AuditLog[]
+  verificationReviews VerificationRequest[] @relation("VerificationReviewer")
 }
 
 model ProviderProfile {
@@ -102,6 +117,41 @@ model ProviderProfile {
 
   works   PortfolioItem[]
   reviews Review[]
+  verificationRequests VerificationRequest[]
+}
+
+model VerificationRequest {
+  id                    String @id @default(cuid())
+  providerId            String
+  provider              ProviderProfile @relation(fields: [providerId], references: [userId], onDelete: Cascade)
+  legalName             String?
+  phone                 String?
+  idType                VerificationIdType?
+  bankDetailsEncrypted  String?
+  consentAt             DateTime
+  status                VerificationDecision @default(PENDING)
+  reviewerId            String?
+  reviewer              User? @relation("VerificationReviewer", fields: [reviewerId], references: [id], onDelete: SetNull)
+  decidedAt             DateTime?
+  rejectionReason       String?
+  createdAt             DateTime @default(now())
+  documents             VerificationDocument[]
+
+  @@index([status, createdAt])
+  @@index([providerId, createdAt])
+}
+
+model VerificationDocument {
+  id          String @id @default(cuid())
+  requestId   String
+  request     VerificationRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  name        String
+  mime        String
+  size        Int
+  path        String @default("")
+  deletedAt   DateTime?
+
+  @@index([requestId])
 }
 
 model PortfolioItem {

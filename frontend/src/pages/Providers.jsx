@@ -11,9 +11,13 @@ export default function Providers() {
   const [list, setList] = useState(null);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState("rating");
+  const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [err, setErr] = useState("");
   const [retry, setRetry] = useState(0);
+  const [verification, setVerification] = useState(null);
   const isProvider = user?.role === "PROVIDER";
+  const displayed = (list || []).filter((p) => !verifiedOnly || p.verificationStatus === "VERIFIED");
+  const featured = list?.find((p) => p.verificationStatus === "VERIFIED") || list?.[0];
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -22,102 +26,78 @@ export default function Providers() {
     return () => clearTimeout(t);
   }, [q, sort, retry]);
 
+  useEffect(() => {
+    if (isProvider) api("/verification/me").then(setVerification).catch(() => setVerification(null));
+  }, [isProvider]);
+
   return (
     <>
       {isProvider ? (
-        <section className="hero hero-row provider-hero">
-          <div>
-            <div className="eyebrow">Provider workspace</div>
-            <h1>Great work deserves great clients.</h1>
-            <p>Build a profile that shows what you do best, then keep every conversation, offer and delivery organized in one place.</p>
-          </div>
-          <div className="hero-side provider-guide">
-            <div className="provider-guide-top"><span>PROVIDER QUICK GUIDE</span><span className="provider-guide-mark">↗</span></div>
-            <div className="provider-fee"><b>15<span>%</span></b><span>platform fee<br />on completed work</span></div>
-            <div className="provider-guide-line"><span>01</span><span><b>Build a complete profile</b><small>Clear services and real work samples</small></span></div>
-            <div className="provider-guide-line"><span>02</span><span><b>Keep work in TaskBridge</b><small>Chat, agree terms and deliver here</small></span></div>
-            <div className="provider-guide-line"><span>03</span><span><b>Set your price style</b><small>Choose fixed price or allow negotiation</small></span></div>
-            <Link to={`/providers/${user.id}`}><button className="provider-guide-cta">Edit provider profile <span aria-hidden="true">→</span></button></Link>
-          </div>
+        <section className="workspace-head">
+          <div><div className="eyebrow">Provider workspace</div><h1>Find your next project.</h1><p>Browse independent experts and manage your work in one place.</p></div>
+          <Link to={`/providers/${user.id}`} className="workspace-profile-link">View my profile</Link>
         </section>
       ) : (
-        <section className="hero hero-row customer-hero">
-          <div>
-            <div className="eyebrow"><span className="eyebrow-spark">✳</span> A better way to get things done</div>
-            <h1>Big idea?<br /><em>Meet your person.</em></h1>
-            <p>Find skilled independent experts, talk through the details, and agree on the work before you begin.</p>
+        <section className="market-intro">
+          <div className="market-copy">
+            <div className="eyebrow">Independent talent. Work that moves you forward.</div>
+            <h1>Make your next idea happen.</h1>
+            <p>Find a skilled person, talk through the details, and agree on the work before you begin.</p>
             <div className="hero-search">
-              <span className="hero-search-icon" aria-hidden="true">⌕</span>
-              <input aria-label="Search experts by skill or name" placeholder="What do you need help with? Try “a website”" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") document.getElementById("expert-list")?.scrollIntoView({ behavior: "smooth" }); }} />
-              <button onClick={() => document.getElementById("expert-list")?.scrollIntoView({ behavior: "smooth" })}>Explore experts <span aria-hidden="true">→</span></button>
+              <span className="search-mark" aria-hidden="true">⌕</span>
+              <input aria-label="Search experts by skill or name" placeholder="What do you need help with?" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") document.getElementById("expert-list")?.scrollIntoView(); }} />
+              <button onClick={() => document.getElementById("expert-list")?.scrollIntoView()}>Find a provider <span aria-hidden="true">→</span></button>
             </div>
+            <div className="hero-points"><span>Clear offers</span><i /> <span>Secure payments</span><i /> <span>Work you can review</span></div>
           </div>
-          <div className="hero-showcase" aria-label="Popular services on TaskBridge">
-            <div className="showcase-orbit" />
-            <div className="showcase-label"><span className="showcase-dot" /> YOUR NEXT GREAT COLLABORATION</div>
-            <div className="showcase-card showcase-main"><div className="showcase-art"><span className="art-sun" /><span className="art-shape art-shape-one" /><span className="art-shape art-shape-two" /><span className="art-line" /></div><div className="showcase-card-meta"><span><b>Brand identity</b><small>Make your idea unforgettable</small></span><i>✳</i></div></div>
-            <div className="showcase-float float-top"><span className="float-icon">✎</span><span><b>Words that work</b><small>Writing &amp; editing</small></span></div>
-            <div className="showcase-float float-bottom"><span className="float-icon float-icon-lilac">⌘</span><span><b>Built for your next</b><small>Web &amp; software</small></span></div>
-            <div className="showcase-caption">Good things happen when the right people meet.</div>
+          <div className="featured-wrap">
+            {featured ? <Link to={`/providers/${featured.userId}`} className="featured-card">
+              <div className="featured-top"><span>MEET A PROVIDER</span><span className="featured-arrow">↗</span></div>
+              <div className="featured-person"><Avatar name={featured.user.name} /><div><b>{featured.user.name}</b><span>{featured.headline || "Independent professional"}</span></div></div>
+              <div className="featured-tags">{featured.skills.slice(0, 3).map((skill) => <span key={skill}>{skill}</span>)}</div>
+              <div className="featured-bottom"><span>{featured.verificationStatus === "VERIFIED" ? "✓ Verified provider" : "Independent provider"}</span><b>From {inr(featured.startingPrice)}</b></div>
+            </Link> : list === null ? <div className="featured-empty"><span>TaskBridge</span><b>Finding a provider to feature…</b></div> : <div className="featured-empty"><span>TaskBridge</span><b>Your next collaboration starts here.</b></div>}
+            <span className="featured-caption">A marketplace for skilled independent work</span>
           </div>
         </section>
       )}
 
-      {!isProvider && <section className="market-promise" aria-label="How TaskBridge works">
-        <div className="promise-item"><span className="promise-number">01</span><span><b>Find your fit</b><small>Browse real people and their work</small></span></div>
-        <span className="promise-divider" />
-        <div className="promise-item"><span className="promise-number">02</span><span><b>Talk it through</b><small>Agree on the details together</small></span></div>
-        <span className="promise-divider" />
-        <div className="promise-item"><span className="promise-number">03</span><span><b>Make it happen</b><small>Approve the work when it is done</small></span></div>
-        <span className="promise-note">A little more human, by design <span>✳</span></span>
-      </section>}
+      {isProvider && verification && (verification.verificationStatus !== "VERIFIED" || !verification.payoutReady) && (
+        <section className="verify-nudge">
+          <div>
+            <span className="verify-state">{verification.verificationStatus === "PENDING" ? "In review" : verification.verificationStatus === "VERIFIED" ? "Identity approved" : "Not verified"}</span>
+            <h2>{verification.verificationStatus === "PENDING" ? "Your identity review is in progress" : verification.verificationStatus === "VERIFIED" ? "Payout setup is in progress" : "Get verified to receive projects"}</h2>
+            <p>{verification.verificationStatus === "PENDING" ? "Your ID documents are with the verification team." : verification.verificationStatus === "VERIFIED" ? "Your identity is approved. Razorpay Route onboarding must be complete before customers can pay you." : "Submit your ID and payout details to request verification and receive new project requests."}</p>
+          </div>
+          {verification.verificationStatus !== "PENDING" && verification.verificationStatus !== "VERIFIED" && <Link to={`/providers/${user.id}#verification`}><button>{verification.verificationStatus === "NEEDS_CHANGES" ? "Continue verification" : "Get verified"}</button></Link>}
+        </section>
+      )}
 
       <div className="market-head">
-        <div><div className="eyebrow">The TaskBridge community</div><h2>{isProvider ? "Explore the expert community" : "Meet independent experts"}</h2><p className="mut" style={{ margin: 0 }}>{isProvider ? "See how other professionals present their work and services." : "Browse trusted people and find the right fit for your project."}</p></div>
-        <div className="mut" style={{ fontSize: ".83rem" }}>{isProvider ? "Your profile is how customers find you." : "One conversation can get it moving."}</div>
+        <div><div className="eyebrow">Browse the community</div><h2>{isProvider ? "Meet other providers" : "Find your fit"}</h2><p className="mut" style={{ margin: 0 }}>{isProvider ? "See how other professionals present their work." : list === null ? "Finding providers for you…" : `${displayed.length} ${displayed.length === 1 ? "provider" : "providers"} to explore`}</p></div>
+        {!isProvider && <div className="directory-controls"><label className="verified-filter"><input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} /> Verified only</label><div className="market-tools"><label htmlFor="provider-sort">Sort</label><select id="provider-sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div></div>}
       </div>
-      {isProvider ? <div className="searchbar">
-        <input aria-label="Search providers" placeholder="Search other experts by skill or name" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select aria-label="Sort providers" value={sort} onChange={(e) => setSort(e.target.value)}>
-          <option value="rating">Recommended</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option>
-        </select>
-      </div> : <div className="market-tools"><span>Sort experts</span><select aria-label="Sort providers" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div>}
-      <div className="quick-skills" aria-label="Popular searches">
-        <span className="mut">Popular:</span>{quickSkills.map((skill) => <button className={q.toLowerCase() === skill.toLowerCase() ? "skill-tag active" : "skill-tag"} key={skill} onClick={() => setQ(q === skill ? "" : skill)}>{skill}</button>)}
-      </div>
+      {isProvider && <div className="searchbar"><input aria-label="Search providers" placeholder="Search by name or skill" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort providers" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div>}
+      <div className="quick-skills" aria-label="Popular searches"><span className="mut">Popular:</span>{quickSkills.map((skill) => <button className={q.toLowerCase() === skill.toLowerCase() ? "skill-tag active" : "skill-tag"} key={skill} onClick={() => setQ(q === skill ? "" : skill)}>{skill}</button>)}</div>
 
-      <div id="expert-list" className="cols market-grid">
-        <div>
-          {list === null && !err && <div className="card empty"><div className="empty-icon">✦</div><h2>Finding your people…</h2><p className="mut">Loading available experts.</p></div>}
-          {err && <div className="card empty"><div className="empty-icon">↻</div><h2>Experts aren’t available right now</h2><p className="mut">We couldn’t refresh the marketplace. Please try again.</p><button onClick={() => setRetry(retry + 1)}>Try again</button></div>}
-          {!err && list?.map((p) => (
-            <Link key={p.userId} to={`/providers/${p.userId}`} className="provider-link">
-              <article className="card pr provider-card click">
-                <Avatar name={p.user.name} />
-                <div className="grow">
-                  <div className="provider-name-line"><b className="nm">{p.user.name}</b>{p.verificationStatus === "VERIFIED" && <span className="verified-badge small"><span>✓</span> Reviewed</span>}{p.ratingAvg > 0 && <span className="rating">★ {p.ratingAvg}</span>}</div>
-                  <div>{p.headline || "Independent professional"}</div>
-                  <div className="provider-meta">{p.location || "Remote"} <span className="dot">·</span> {p.jobsDone} projects completed</div>
-                  <div className="mut sk">{p.skills.slice(0, 5).join("  ·  ")}</div>
-                </div>
-                <div className="pc"><span className="mut">Starting at</span><b>{inr(p.startingPrice)}</b><span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to offers" : "Fixed price"}</span><span className="view-profile">View profile <span aria-hidden="true">→</span></span></div>
-              </article>
-            </Link>
-          ))}
-          {!err && list?.length === 0 && <div className="card empty"><div className="empty-icon">⌕</div><h2>No experts found yet</h2><p className="mut">Try a different name or skill to find a match.</p><button className="o" onClick={() => setQ("")}>Clear search</button></div>}
-        </div>
-        <aside>
-          <div className="card">
-            <div className="eyebrow">A simple, secure process</div><h2>From hello to handoff</h2>
-            <ul className="checklist">
-              <li><span className="check">✓</span><span><b>Find the right fit</b><br />Explore profiles and past work.</span></li>
-              <li><span className="check">✓</span><span><b>Agree together</b><br />Message, discuss scope and accept an offer.</span></li>
-              <li><span className="check">✓</span><span><b>Pay with confidence</b><br />Payment is held until you approve delivery.</span></li>
-            </ul>
-          </div>
-          {!user && <div className="card join-card"><div className="eyebrow">Have a skill to share?</div><h2>Make your work discoverable.</h2><p className="mut">Create a provider account and meet customers looking for what you do.</p><Link to="/login?mode=register&role=PROVIDER"><button className="wide-button">Join as a provider <span aria-hidden="true">→</span></button></Link></div>}
-          {user?.role === "CUSTOMER" && <div className="card join-card"><div className="eyebrow">Your projects</div><h2>Keep everything together.</h2><p className="mut">See your conversations, offers and active work in one place.</p><Link to="/jobs" className="muted-link">Go to my jobs →</Link></div>}
-        </aside>
+      <div id="expert-list" className="provider-results">
+        {list === null && !err && <div className="card empty"><h2>Loading providers</h2><p className="mut">Please wait while we load the marketplace.</p></div>}
+        {err && <div className="card empty"><h2>Providers aren’t available right now</h2><p className="mut">We couldn’t refresh the marketplace. Please try again.</p><button onClick={() => setRetry(retry + 1)}>Try again</button></div>}
+        {!err && displayed.map((p) => (
+          <Link key={p.userId} to={`/providers/${p.userId}`} className="provider-link">
+            <article className="card pr provider-card click">
+              <Avatar name={p.user.name} />
+              <div className="grow">
+                <div className="provider-name-line"><b className="nm">{p.user.name}</b>{p.verificationStatus === "VERIFIED" ? <span className="verified-badge small"><span>✓</span> Verified</span> : <span className="unverified-badge">{p.verificationStatus === "PENDING" ? "Review pending" : "Not verified"}</span>}{p.ratingAvg > 0 && <span className="rating">★ {p.ratingAvg}</span>}</div>
+                <div>{p.headline || "Independent professional"}</div>
+                <div className="provider-meta">{p.location || "Remote"} <span className="dot">·</span> {p.jobsDone} projects completed</div>
+                <div className="mut sk">{p.skills.slice(0, 5).join("  ·  ")}</div>
+              </div>
+              <div className="pc"><span className="mut">Starting at</span><b>{inr(p.startingPrice)}</b><span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to offers" : "Fixed price"}</span><span className="view-profile">View profile <span aria-hidden="true">→</span></span></div>
+            </article>
+          </Link>
+        ))}
+        {!err && displayed.length === 0 && <div className="card empty"><h2>{verifiedOnly ? "No verified providers match yet" : "No providers found"}</h2><p className="mut">{verifiedOnly ? "Try again later or explore all providers." : "Try another name or skill."}</p><button className="o" onClick={() => { setQ(""); setVerifiedOnly(false); }}>Show all providers</button></div>}
       </div>
     </>
   );

@@ -73,44 +73,10 @@ r.get("/providers", ah(async (_req, res) => {
   res.json(await prisma.providerProfile.findMany({ select: { userId: true, razorpayAccountId: true, verificationStatus: true, user: { select: { name: true, email: true } } } }));
 }));
 
-r.get("/verification-requests", ah(async (_req, res) => {
-  res.json(await prisma.providerProfile.findMany({
-    where: { verificationStatus: { in: ["PENDING", "NEEDS_CHANGES"] } },
-    orderBy: { verificationRequestedAt: "asc" },
-    select: {
-      userId: true, headline: true, location: true, about: true, skills: true, jobsDone: true,
-      ratingAvg: true, ratingCount: true, verificationStatus: true, verificationRequestedAt: true, verificationNote: true,
-      works: { select: { id: true, title: true, description: true, link: true } },
-      user: { select: { name: true, email: true, createdAt: true } },
-    },
-  }));
-}));
-
-r.patch("/verification/:userId", ah(async (req, res) => {
-  const { status, note = "" } = parse(z.object({
-    status: z.enum(["VERIFIED", "NEEDS_CHANGES"]),
-    note: z.string().trim().max(500).default(""),
-  }).refine((d) => d.status !== "NEEDS_CHANGES" || d.note.length >= 5, { message: "Add a short note explaining what the provider should update" }), req.body);
-  const profile = await prisma.providerProfile.findUnique({ where: { userId: req.params.userId }, select: { verificationStatus: true } });
-  if (!profile) throw new HttpError(404, "Provider not found");
-  if (!["PENDING", "NEEDS_CHANGES"].includes(profile.verificationStatus)) throw new HttpError(409, "This provider has no review waiting for a decision");
-  const updated = await prisma.providerProfile.update({
-    where: { userId: req.params.userId },
-    data: {
-      verificationStatus: status,
-      verificationNote: status === "NEEDS_CHANGES" ? note : "",
-      verifiedAt: status === "VERIFIED" ? new Date() : null,
-    },
-    select: { userId: true, verificationStatus: true, verifiedAt: true },
-  });
-  const meta = status === "NEEDS_CHANGES" ? { userId: req.params.userId, note } : { userId: req.params.userId };
-  await audit(req.user.id, `provider.verification.${status.toLowerCase()}`, meta);
-  res.json(updated);
-}));
-
 r.patch("/providers/:userId/linked-account", ah(async (req, res) => {
   const { accountId } = parse(z.object({ accountId: z.string().trim().regex(/^acc_[A-Za-z0-9]+$/, "Expected an id like acc_ABC123") }), req.body);
   await prisma.providerProfile.update({ where: { userId: req.params.userId }, data: { razorpayAccountId: accountId } });
+  await prisma.verificationRequest.updateMany({ where: { providerId: req.params.userId, status: "APPROVED" }, data: { bankDetailsEncrypted: null } });
   await audit(req.user.id, "provider.linked_account", { userId: req.params.userId });
   res.json({ ok: true });
 }));

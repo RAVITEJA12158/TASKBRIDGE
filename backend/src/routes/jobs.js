@@ -76,7 +76,9 @@ r.get("/", auth, ah(async (req, res) => {
 
 r.post("/", auth, role("CUSTOMER"), ah(async (req, res) => {
   const d = parse(z.object({ providerId: z.string(), message: z.string().trim().min(2).max(2000) }), req.body);
-  if (!(await prisma.providerProfile.findUnique({ where: { userId: d.providerId } }))) throw new HttpError(404, "Provider not found");
+  const provider = await prisma.providerProfile.findUnique({ where: { userId: d.providerId }, select: { verificationStatus: true } });
+  if (!provider) throw new HttpError(404, "Provider not found");
+  if (provider.verificationStatus !== "VERIFIED") throw new HttpError(409, "This provider is not verified yet and cannot receive new requests");
   const job = await prisma.job.create({
     data: { title: d.message.slice(0, 60), customerId: req.user.id, providerId: d.providerId, messages: { create: { senderId: req.user.id, body: d.message } } },
   });

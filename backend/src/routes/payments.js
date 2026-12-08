@@ -29,6 +29,9 @@ r.post("/jobs/:id/order", auth, role("CUSTOMER"), ah(async (req, res) => {
   if (!job || job.customerId !== req.user.id) throw new HttpError(404, "Job not found");
   const ag = job.agreement;
   if (!ag || job.status !== "AGREED") throw new HttpError(409, "There is nothing to pay for yet");
+  const providerProfile = await prisma.providerProfile.findUnique({ where: { userId: job.providerId }, select: { verificationStatus: true, razorpayAccountId: true } });
+  if (providerProfile?.verificationStatus !== "VERIFIED") throw new HttpError(409, "Provider verification must be complete before payment");
+  if (!providerProfile.razorpayAccountId) throw new HttpError(409, "Provider payout onboarding must be complete before payment");
   let pay = ag.payment;
   if (!pay) {
     const order = await rz.createOrder({ amount: ag.amount, receipt: ag.id.slice(0, 40), notes: { jobId: job.id } });

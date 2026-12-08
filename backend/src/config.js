@@ -12,6 +12,7 @@ export const config = {
   clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
   jwtSecret: need("JWT_SECRET"),
   uploadDir: process.env.UPLOAD_DIR || "uploads",
+  bankDataKey: process.env.BANK_DATA_ENCRYPTION_KEY || "",
   rzp: {
     mock,
     keyId: process.env.RAZORPAY_KEY_ID || "",
