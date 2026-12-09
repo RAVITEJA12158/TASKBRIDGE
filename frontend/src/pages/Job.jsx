@@ -145,10 +145,12 @@ export default function Job() {
                   <div className="mut">Submitted {new Date(dv.createdAt).toLocaleString()}</div>
                   {dv.link && <p>{isUrl(dv.link) ? <a href={dv.link} target="_blank" rel="noopener noreferrer">{dv.link}</a> : dv.link}</p>}
                   {dv.note && <p className="mut">{dv.note}</p>}
-                  {dv.files.map((f) => f.mime.startsWith("image/") && !f.mime.includes("svg") ? <img key={f.id} className="pv" src={fileUrl(f.id)} alt={f.name} />
-                    : f.mime.startsWith("video/") ? <video key={f.id} className="pv" src={fileUrl(f.id)} controls />
-                    : f.mime.startsWith("audio/") ? <audio key={f.id} src={fileUrl(f.id)} controls />
-                    : <p key={f.id}><a href={fileUrl(f.id)} download={f.name}>📎 {f.name}</a> <span className="mut">{kb(f.size)}</span></p>)}
+                  {dv.files.map((f) => <div className="deliverable-file" key={f.id}>
+                    {f.mime.startsWith("image/") && !f.mime.includes("svg") ? <img className="pv" src={fileUrl(f.id)} alt={f.name} />
+                      : f.mime.startsWith("video/") ? <video className="pv" src={fileUrl(f.id)} controls />
+                        : f.mime.startsWith("audio/") ? <audio src={fileUrl(f.id)} controls /> : null}
+                    <div className="deliverable-file-actions"><span><b>{f.name}</b><small className="mut">{kb(f.size)}</small></span><a className="deliverable-download" href={fileUrl(f.id, true)} download={f.name}>Download</a></div>
+                  </div>)}
                 </div>
               ))}
             </div>
@@ -175,8 +177,8 @@ export default function Job() {
                 <span>Price</span><b>{inr(ag.amount)}</b>
                 <span>Deadline</span><b>{day(ag.deadline)}</b>
                 <span>Revisions left</span><b>{ag.revisionsLeft} of {ag.revisions}</b>
-                <span>Platform fee ({ag.commissionRate}%)</span><b>{inr(ag.commissionAmount)}</b>
-                <span>Provider receives</span><b>{inr(ag.providerAmount)}</b>
+                {!isCustomer && <><span>Platform fee ({ag.commissionRate}%)</span><b>{inr(ag.commissionAmount)}</b>
+                <span>Provider receives</span><b>{inr(ag.providerAmount)}</b></>}
               </div>
             </div>
           ) : <div className="card mut">The agreement and payment details appear here once you both accept an offer.</div>}

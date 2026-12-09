@@ -10,6 +10,7 @@ import { ah, HttpError, parse } from "../lib/http.js";
 import { auth, role } from "../lib/auth.js";
 import { audit } from "../lib/audit.js";
 import { encryptBankData, decryptBankData } from "../lib/bank-data.js";
+import { deleteAsset, documentLocator, downloadAsset, parseDocumentLocator, uploadAsset } from "../services/cloudinary.js";
 
 const r = Router();
 const privateDir = path.resolve(config.uploadDir, "verification");
@@ -70,6 +71,8 @@ r.get("/me", auth, role("PROVIDER"), ah(async (req, res) => {
 
 r.post("/me", auth, role("PROVIDER"), receiveDocuments, ah(async (req, res) => {
   const files = req.files || [];
+  const uploadedAssets = [];
+  let requestCommitted = false;
   try {
     const d = parse(submissionSchema, req.body);
     if (!files.length) throw new HttpError(400, "Upload at least one ID document");
@@ -84,6 +87,15 @@ r.post("/me", auth, role("PROVIDER"), receiveDocuments, ah(async (req, res) => {
       ifsc: d.ifsc,
       accountType: d.accountType,
     });
+    for (const file of files) {
+      const ext = path.extname(file.originalname).toLowerCase();
+      const resourceType = ext === ".pdf" ? "raw" : "image";
+      const asset = await uploadAsset({
+        buffer: await fs.promises.readFile(file.path), filename: path.basename(file.originalname), mime: file.mimetype,
+        resourceType, type: "authenticated", publicId: `taskbridge/verification/${req.user.id}/${crypto.randomUUID()}${resourceType === "raw" ? ext : ""}`,
+      });
+      uploadedAssets.push({ file, asset });
+    }
     const request = await prisma.$transaction(async (tx) => {
       const claimed = await tx.providerProfile.updateMany({
         where: { userId: req.user.id, verificationStatus: { in: ["NOT_REQUESTED", "NEEDS_CHANGES"] } },
@@ -94,15 +106,18 @@ r.post("/me", auth, role("PROVIDER"), receiveDocuments, ah(async (req, res) => {
         data: {
           providerId: req.user.id, legalName: d.legalName, phone: d.phone, idType: d.idType,
           bankDetailsEncrypted, consentAt: new Date(), status: "PENDING",
-          documents: { create: files.map((f) => ({ name: path.basename(f.originalname).slice(0, 120), mime: f.mimetype, size: f.size, path: path.resolve(f.path) })) },
+          documents: { create: uploadedAssets.map(({ file, asset }) => ({ name: path.basename(file.originalname).slice(0, 120), mime: file.mimetype, size: file.size, path: documentLocator(asset) })) },
         },
         select: { id: true, status: true, createdAt: true },
       });
       return created;
     });
+    requestCommitted = true;
+    cleanTempFiles(files);
     await audit(req.user.id, "provider.verification.submitted", { requestId: request.id, idType: d.idType, documentCount: files.length });
     res.status(201).json(request);
   } catch (e) {
+    if (!requestCommitted) await Promise.allSettled(uploadedAssets.map(({ asset }) => deleteAsset({ publicId: asset.public_id, resourceType: asset.resource_type })));
     cleanTempFiles(files);
     throw e;
   }
@@ -127,12 +142,17 @@ r.get("/requests", auth, role("ADMIN", "REVIEWER"), ah(async (req, res) => {
 
 r.get("/documents/:documentId", auth, role("ADMIN", "REVIEWER"), ah(async (req, res) => {
   const doc = await prisma.verificationDocument.findUnique({ where: { id: req.params.documentId }, include: { request: true } });
-  if (!doc || doc.deletedAt || doc.request.status !== "PENDING" || !doc.path || !fs.existsSync(doc.path)) throw new HttpError(404, "Verification document not found");
+  const cloudAsset = parseDocumentLocator(doc?.path);
+  if (!doc || doc.deletedAt || doc.request.status !== "PENDING" || !doc.path || (!cloudAsset && !fs.existsSync(doc.path))) throw new HttpError(404, "Verification document not found");
   await audit(req.user.id, "provider.verification.document_viewed", { requestId: doc.requestId, documentId: doc.id });
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.setHeader("Cache-Control", "private, no-store");
-  res.setHeader("Content-Type", "application/octet-stream");
+  res.setHeader("Content-Type", doc.mime);
   res.setHeader("Content-Disposition", `attachment; filename="${path.basename(doc.name).replace(/[\"\\\r\n]/g, "_")}"`);
+  if (cloudAsset) {
+    const buffer = await downloadAsset(cloudAsset);
+    return res.send(buffer);
+  }
   res.sendFile(doc.path);
 }));
 
@@ -157,8 +177,14 @@ r.patch("/requests/:requestId/decision", auth, role("ADMIN", "REVIEWER"), ah(asy
       data: { verificationStatus: d.decision === "APPROVED" ? "VERIFIED" : "NEEDS_CHANGES", verifiedAt: d.decision === "APPROVED" ? decidedAt : null, verificationNote: d.decision === "REJECTED" ? d.reason : "" },
     });
   });
-  for (const doc of request.documents) cleanTempFiles([{ path: doc.path }]);
-  await prisma.verificationDocument.deleteMany({ where: { requestId: request.id } });
+  const remoteAssets = request.documents.map((doc) => parseDocumentLocator(doc.path)).filter(Boolean);
+  request.documents.filter((doc) => !parseDocumentLocator(doc.path)).forEach((doc) => cleanTempFiles([{ path: doc.path }]));
+  const deletion = await Promise.allSettled(remoteAssets.map((asset) => deleteAsset(asset)));
+  if (deletion.every((result) => result.status === "fulfilled")) {
+    await prisma.verificationDocument.deleteMany({ where: { requestId: request.id } });
+  } else {
+    console.error(`Cloudinary cleanup is pending for verification request ${request.id}`);
+  }
   await audit(req.user.id, `provider.verification.${d.decision.toLowerCase()}`, { requestId: request.id, providerId: request.providerId, decidedAt: decidedAt.toISOString() });
   res.json({ ok: true, status: d.decision, decidedAt });
 }));

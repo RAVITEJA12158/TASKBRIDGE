@@ -20,7 +20,10 @@ export default function Profile() {
   const [verificationFiles, setVerificationFiles] = useState([]);
   const [submittingVerification, setSubmittingVerification] = useState(false);
   const verificationFileInput = useRef(null);
+  const profilePhotoInput = useRef(null);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const own = user?.id === id;
+  const hasProfileAside = own || user?.role === "CUSTOMER" || !user;
 
   const load = async () => {
     try {
@@ -42,6 +45,20 @@ export default function Profile() {
       const r = await api("/jobs", { method: "POST", body: { providerId: id, message: msg } });
       nav(`/jobs/${r.id}`);
     } catch (e) { setErr(e.message); }
+  }
+
+  async function updateProfilePhoto(e) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setErr("");
+    setUploadingPhoto(true);
+    try {
+      const form = new FormData();
+      form.append("photo", file);
+      await api("/providers/me/photo", { method: "POST", form });
+      await load();
+    } catch (e) { setErr(e.message); }
+    finally { setUploadingPhoto(false); e.target.value = ""; }
   }
 
   async function requestVerification(e) {
@@ -79,8 +96,9 @@ export default function Profile() {
 
   return (
     <>
-      {!own && <><Link to="/"><button className="o">← All providers</button></Link><br /><br /></>}
-      <div className={own ? "cols own-profile" : "cols"}>
+      <div className={`provider-profile ${own ? "is-own" : ""}`}>
+      {!own && <Link className="profile-back" to="/">Back to the studio directory</Link>}
+      <div className={`cols ${own ? "own-profile" : ""} ${hasProfileAside ? "" : "profile-wide"}`}>
         <div>
           <Err>{err}</Err>
           {ed === "intro" ? (
@@ -97,27 +115,32 @@ export default function Profile() {
               <Buttons onSave={() => save(() => patch({ name: d.name, headline: d.headline, location: d.location, startingPrice: Math.round(Number(d.price) * 100), negotiationEnabled: d.negotiationEnabled }))} />
             </div>
           ) : (
-            <div className="card nopad">
-              <div className="cover" />
+            <div className="card nopad profile-hero">
+              <div className="cover"><span>THE TASKBRIDGE STUDIO DIRECTORY</span><i aria-hidden="true">✳</i></div>
               <div className="pin">
-                <Avatar name={p.user.name} />
+                <div className="profile-avatar-wrap">
+                  <Avatar name={p.user.name} src={p.user.photoUrl} />
+                  {own && <><input ref={profilePhotoInput} className="profile-photo-input" type="file" accept="image/jpeg,image/png,image/webp" onChange={updateProfilePhoto} /><button type="button" className="profile-photo-button" onClick={() => profilePhotoInput.current?.click()} disabled={uploadingPhoto}>{uploadingPhoto ? "Uploading..." : "Change photo"}</button></>}
+                </div>
                 {pen("intro", { name: p.user.name, headline: p.headline, location: p.location, price: p.startingPrice / 100, negotiationEnabled: p.negotiationEnabled })}
-                <div className="profile-name-line"><h1>{p.user.name}</h1>{p.verificationStatus === "VERIFIED" ? <span className="verified-badge" title="TaskBridge reviewed this provider’s identity documents"><span>✓</span> Verified</span> : <span className="unverified-badge">{p.verificationStatus === "PENDING" ? "Verification pending" : "Not verified"}</span>}</div>
-                {p.verificationStatus === "VERIFIED" && <p className="verification-caption">Identity reviewed by TaskBridge.</p>}
-                <div>{p.headline || (own ? "Add a headline" : "")}</div>
-                <div className="mut">{p.location} · ★ {p.ratingAvg || "New"} · {p.jobsDone} jobs done · <b>From {inr(p.startingPrice)}</b></div>
-                <span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to price offers" : "Fixed price"}</span>
+                <div className="profile-intro-copy">
+                  <div className="profile-name-line"><h1>{p.user.name}</h1>{p.verificationStatus === "VERIFIED" ? <span className="verified-badge" title="TaskBridge reviewed this provider’s identity documents"><span>✓</span> Verified</span> : <span className="unverified-badge">{p.verificationStatus === "PENDING" ? "Verification pending" : "Not verified"}</span>}</div>
+                  {p.verificationStatus === "VERIFIED" && <p className="verification-caption">Identity reviewed by TaskBridge.</p>}
+                  <p className="profile-headline">{p.headline || (own ? "Add a headline" : "Independent TaskBridge provider")}</p>
+                  <div className="profile-facts"><span>{p.location || "Location not added"}</span><span><b>★ {p.ratingAvg || "New"}</b> average rating</span><span><b>{p.jobsDone}</b> completed jobs</span></div>
+                  <span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to price offers" : "Fixed price"}</span>
+                </div>
               </div>
             </div>
           )}
 
           <div className="card">
-            <div className="row"><h2>About</h2>{pen("about", { about: p.about })}</div>
+            <div className="row"><h2>The story</h2>{pen("about", { about: p.about })}</div>
             {ed === "about" ? (<><textarea rows={5} value={d.about} onChange={set("about")} /><Buttons onSave={() => save(() => patch({ about: d.about }))} /></>) : <p>{p.about || (own ? "Tell customers what you do." : "")}</p>}
           </div>
 
           <div className="card">
-            <div className="row"><h2>Featured work</h2>{own && !ed && <button className="ic" aria-label="Add work" onClick={() => start("w-new", { title: "", description: "", link: "" })}>+</button>}</div>
+            <div className="row"><h2>Selected projects</h2>{own && !ed && <button className="ic" aria-label="Add work" onClick={() => start("w-new", { title: "", description: "", link: "" })}>+</button>}</div>
             {ed === "w-new" && <WorkForm onSave={() => save(() => api("/providers/me/works", { method: "POST", body: workBody() }))} />}
             {p.works.map((w) => ed === w.id ? (
               <WorkForm key={w.id} onSave={() => save(() => api(`/providers/me/works/${w.id}`, { method: "PATCH", body: workBody() }))}
@@ -133,7 +156,7 @@ export default function Profile() {
           </div>
 
           <div className="card">
-            <div className="row"><h2>Skills</h2>{pen("skills", { skills: p.skills.join(", ") })}</div>
+            <div className="row"><h2>What I bring</h2>{pen("skills", { skills: p.skills.join(", ") })}</div>
             {ed === "skills" ? (
               <><label>Comma separated<input value={d.skills} onChange={set("skills")} /></label>
                 <Buttons onSave={() => save(() => patch({ skills: d.skills.split(",").map((s) => s.trim()).filter(Boolean) }))} /></>
@@ -141,7 +164,7 @@ export default function Profile() {
           </div>
 
           <div className="card">
-            <h2>Reviews</h2>
+            <h2>Kind words</h2>
             {p.reviews.map((r, i) => (
               <div className="wk" key={i}><b>★ {r.rating}</b> {r.comment}<div className="mut">{r.job.customer.name} · {r.job.title}</div></div>
             ))}
@@ -149,7 +172,7 @@ export default function Profile() {
           </div>
         </div>
 
-        <aside>
+        {hasProfileAside && <aside>
           {own ? (
             <>
               <div className="card verification-card" id="verification">
@@ -189,7 +212,8 @@ export default function Profile() {
           ) : !user ? (
             <div className="card"><h2>Want to hire {p.user.name.split(" ")[0]}?</h2><Link to="/login"><button>Sign in to message</button></Link></div>
           ) : null}
-        </aside>
+        </aside>}
+      </div>
       </div>
     </>
   );

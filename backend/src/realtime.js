@@ -18,6 +18,8 @@ export function initRealtime(server) {
     }
   });
   io.on("connection", (socket) => {
+    const user = socket.data.user;
+    if (user?.sub) socket.join(`user:${user.sub}`);
     socket.on("job:join", async (jobId, ack) => {
       const job = await prisma.job.findUnique({ where: { id: String(jobId) }, select: { customerId: true, providerId: true } });
       const u = socket.data.user;
@@ -29,3 +31,4 @@ export function initRealtime(server) {
 }
 
 export const emitJob = (jobId, event = "job:changed") => io?.to(`job:${jobId}`).emit(event);
+export const emitUser = (userId, event, payload) => io?.to(`user:${userId}`).emit(event, payload);

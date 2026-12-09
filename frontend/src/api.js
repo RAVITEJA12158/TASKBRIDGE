@@ -28,6 +28,6 @@ export async function apiFile(path) {
 }
 
 export const inr = (paise) => "₹" + (paise / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
-export const fileUrl = (id) => `/api/jobs/files/${id}?token=${encodeURIComponent(token || "")}`;
+export const fileUrl = (id, download = false) => `/api/jobs/files/${id}?token=${encodeURIComponent(token || "")}${download ? "&download=1" : ""}`;
 export const kb = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB");
 export const day = (d) => new Date(d).toLocaleDateString();

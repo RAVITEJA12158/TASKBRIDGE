@@ -17,5 +17,5 @@ export function Steps({ status }) {
   );
 }
 
-export const Avatar = ({ name }) => <div className="av">{name?.[0]}</div>;
+export const Avatar = ({ name, src = "" }) => <div className="av">{src ? <img src={src} alt={`${name || "Provider"} profile`} /> : name?.[0]}</div>;
 export const Err = ({ children }) => (children ? <div className="toast" role="alert">{children}</div> : null);

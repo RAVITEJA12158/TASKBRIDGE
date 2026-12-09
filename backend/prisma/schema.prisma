@@ -86,6 +86,7 @@ model User {
   email        String   @unique
   passwordHash String
   role         Role
+  photoUrl     String   @default("")
   createdAt    DateTime @default(now())
 
   provider     ProviderProfile?

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth.jsx";
+import { connect } from "../socket";
 
 const accents = [
   ["graphite", "Graphite", "#71675c"], ["crimson", "Crimson", "#a8494b"],
@@ -35,7 +36,21 @@ function Appearance() {
 
 export default function Layout() {
   const { user, logout } = useAuth();
+  const [messages, setMessages] = useState([]);
   const roleLabel = user?.role === "CUSTOMER" ? "Customer account" : user?.role === "PROVIDER" ? "Provider account" : user?.role === "REVIEWER" ? "Verification reviewer" : "Admin account";
+
+  useEffect(() => {
+    if (!user) { setMessages([]); return; }
+    const socket = connect();
+    const notify = (message) => {
+      setMessages((current) => [...current, message].slice(-3));
+      setTimeout(() => setMessages((current) => current.filter((item) => item.id !== message.id)), 7000);
+    };
+    socket.on("message:notification", notify);
+    return () => socket.disconnect();
+  }, [user?.id]);
+
+  const dismissMessage = (id) => setMessages((current) => current.filter((message) => message.id !== id));
 
   return (
     <>
@@ -59,6 +74,16 @@ export default function Layout() {
       </header>
       <main><Outlet /></main>
       <footer className="site-footer"><span>TaskBridge</span> <span>Good work starts with a good connection.</span></footer>
+      <div className="message-notifications" aria-live="polite" aria-relevant="additions">
+        {messages.map((message) => <div className="message-notification" role="status" key={message.id}>
+          <Link to={`/jobs/${message.jobId}`} onClick={() => dismissMessage(message.id)}>
+            <b>{message.senderName} sent you a message</b>
+            <span>{message.jobTitle}</span>
+            <p>{message.preview}</p>
+          </Link>
+          <button className="o" aria-label="Dismiss message notification" onClick={() => dismissMessage(message.id)}>×</button>
+        </div>)}
+      </div>
     </>
   );
 }

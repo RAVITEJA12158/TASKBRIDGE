@@ -15,9 +15,13 @@ export default function Providers() {
   const [err, setErr] = useState("");
   const [retry, setRetry] = useState(0);
   const [verification, setVerification] = useState(null);
+  const [reviewSummary, setReviewSummary] = useState(null);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
+  const [reviewsError, setReviewsError] = useState("");
   const isProvider = user?.role === "PROVIDER";
-  const displayed = (list || []).filter((p) => !verifiedOnly || p.verificationStatus === "VERIFIED");
-  const featured = list?.find((p) => p.verificationStatus === "VERIFIED") || list?.[0];
+  const directory = (list || []).filter((p) => !isProvider || p.userId !== user.id);
+  const displayed = directory.filter((p) => !verifiedOnly || p.verificationStatus === "VERIFIED");
+  const featured = directory.find((p) => p.verificationStatus === "VERIFIED") || directory[0];
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -29,6 +33,16 @@ export default function Providers() {
   useEffect(() => {
     if (isProvider) api("/verification/me").then(setVerification).catch(() => setVerification(null));
   }, [isProvider]);
+
+  async function loadReviews() {
+    setReviewsLoading(true);
+    setReviewsError("");
+    try { setReviewSummary(await api("/providers/me/reviews")); }
+    catch (e) { setReviewsError(e.message); }
+    finally { setReviewsLoading(false); }
+  }
+
+  useEffect(() => { if (isProvider) loadReviews(); }, [isProvider]);
 
   return (
     <>
@@ -53,7 +67,7 @@ export default function Providers() {
           <div className="featured-wrap">
             {featured ? <Link to={`/providers/${featured.userId}`} className="featured-card">
               <div className="featured-top"><span>MEET A PROVIDER</span><span className="featured-arrow">↗</span></div>
-              <div className="featured-person"><Avatar name={featured.user.name} /><div><b>{featured.user.name}</b><span>{featured.headline || "Independent professional"}</span></div></div>
+              <div className="featured-person"><Avatar name={featured.user.name} src={featured.user.photoUrl} /><div><b>{featured.user.name}</b><span>{featured.headline || "Independent professional"}</span></div></div>
               <div className="featured-tags">{featured.skills.slice(0, 3).map((skill) => <span key={skill}>{skill}</span>)}</div>
               <div className="featured-bottom"><span>{featured.verificationStatus === "VERIFIED" ? "✓ Verified provider" : "Independent provider"}</span><b>From {inr(featured.startingPrice)}</b></div>
             </Link> : list === null ? <div className="featured-empty"><span>TaskBridge</span><b>Finding a provider to feature…</b></div> : <div className="featured-empty"><span>TaskBridge</span><b>Your next collaboration starts here.</b></div>}
@@ -73,6 +87,32 @@ export default function Providers() {
         </section>
       )}
 
+      {isProvider && (
+        <section className="card provider-reviews-panel">
+          <div className="provider-reviews-heading">
+            <div>
+              <div className="eyebrow">Customer feedback</div>
+              <h2>Reviews for your work</h2>
+              <p className="mut">Customers can leave a review after you complete their job. Reviews are read only.</p>
+            </div>
+            <div className="provider-reviews-summary">
+              <b>â˜… {reviewSummary?.ratingAvg ? reviewSummary.ratingAvg.toFixed(1) : "New"}</b>
+              <span>{reviewSummary?.ratingCount || 0} {reviewSummary?.ratingCount === 1 ? "review" : "reviews"}</span>
+            </div>
+            <button className="o" onClick={loadReviews} disabled={reviewsLoading}>{reviewsLoading ? "Refreshing..." : "Refresh"}</button>
+          </div>
+          {reviewsError && <p className="err">{reviewsError}</p>}
+          {reviewSummary?.reviews?.length ? <div className="provider-review-list">
+            {reviewSummary.reviews.map((review) => (
+              <article className="provider-review-item" key={review.id}>
+                <div className="provider-review-meta"><b>â˜… {review.rating}/5</b><span>{review.job.customer.name} Â· {review.job.title}</span><time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString()}</time></div>
+                <p>{review.comment || <span className="mut">Customer left a rating without a written comment.</span>}</p>
+              </article>
+            ))}
+          </div> : !reviewsLoading && !reviewsError && <p className="mut provider-reviews-empty">No customer reviews yet. Reviews will appear here after a customer completes and rates a job.</p>}
+        </section>
+      )}
+
       <div className="market-head">
         <div><div className="eyebrow">Browse the community</div><h2>{isProvider ? "Meet other providers" : "Find your fit"}</h2><p className="mut" style={{ margin: 0 }}>{isProvider ? "See how other professionals present their work." : list === null ? "Finding providers for you…" : `${displayed.length} ${displayed.length === 1 ? "provider" : "providers"} to explore`}</p></div>
         {!isProvider && <div className="directory-controls"><label className="verified-filter"><input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} /> Verified only</label><div className="market-tools"><label htmlFor="provider-sort">Sort</label><select id="provider-sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div></div>}
@@ -86,7 +126,7 @@ export default function Providers() {
         {!err && displayed.map((p) => (
           <Link key={p.userId} to={`/providers/${p.userId}`} className="provider-link">
             <article className="card pr provider-card click">
-              <Avatar name={p.user.name} />
+              <Avatar name={p.user.name} src={p.user.photoUrl} />
               <div className="grow">
                 <div className="provider-name-line"><b className="nm">{p.user.name}</b>{p.verificationStatus === "VERIFIED" ? <span className="verified-badge small"><span>✓</span> Verified</span> : <span className="unverified-badge">{p.verificationStatus === "PENDING" ? "Review pending" : "Not verified"}</span>}{p.ratingAvg > 0 && <span className="rating">★ {p.ratingAvg}</span>}</div>
                 <div>{p.headline || "Independent professional"}</div>

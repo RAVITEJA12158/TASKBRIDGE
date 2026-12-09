@@ -9,7 +9,7 @@ import { config } from "../config.js";
 import { ah, HttpError, parse } from "../lib/http.js";
 import { auth, role } from "../lib/auth.js";
 import { audit } from "../lib/audit.js";
-import { emitJob } from "../realtime.js";
+import { emitJob, emitUser } from "../realtime.js";
 import { split } from "../services/money.js";
 import { createPayout, sendPayout } from "../services/payouts.js";
 
@@ -58,7 +58,7 @@ r.get("/files/:fileId", (req, _s, next) => {
   const f = await prisma.deliverableFile.findUnique({ where: { id: req.params.fileId }, include: { deliverable: { include: { job: true } } } });
   const j = f?.deliverable.job;
   if (!j || (req.user.role !== "ADMIN" && ![j.customerId, j.providerId].includes(req.user.id))) throw new HttpError(404, "File not found");
-  const inline = /^(image\/(png|jpe?g|gif|webp)|video\/|audio\/|application\/pdf)/.test(f.mime);
+  const inline = req.query.download !== "1" && /^(image\/(png|jpe?g|gif|webp)|video\/|audio\/|application\/pdf)/.test(f.mime);
   res.setHeader("X-Content-Type-Options", "nosniff");
   res.type(f.mime);
   res.setHeader("Content-Disposition", `${inline ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(f.name)}`);
@@ -81,19 +81,40 @@ r.post("/", auth, role("CUSTOMER"), ah(async (req, res) => {
   if (provider.verificationStatus !== "VERIFIED") throw new HttpError(409, "This provider is not verified yet and cannot receive new requests");
   const job = await prisma.job.create({
     data: { title: d.message.slice(0, 60), customerId: req.user.id, providerId: d.providerId, messages: { create: { senderId: req.user.id, body: d.message } } },
+    include: { messages: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, createdAt: true } } },
   });
   await audit(req.user.id, "job.created", { jobId: job.id });
+  emitUser(job.providerId, "message:notification", {
+    id: job.messages[0].id, jobId: job.id, jobTitle: job.title, senderName: req.user.name,
+    preview: d.message.slice(0, 180), createdAt: job.messages[0].createdAt,
+  });
   res.status(201).json({ id: job.id });
 }));
 
-r.get("/:id", auth, ah(async (req, res) => res.json(await getJob(req.params.id, req.user, FULL))));
+r.get("/:id", auth, ah(async (req, res) => {
+  const job = await getJob(req.params.id, req.user, FULL);
+  if (req.user.role === "CUSTOMER" && job.agreement) {
+    const { commissionRate, commissionAmount, providerAmount, ...customerAgreement } = job.agreement;
+    if (customerAgreement.payment) {
+      const { payout, ...customerPayment } = customerAgreement.payment;
+      customerAgreement.payment = customerPayment;
+    }
+    return res.json({ ...job, agreement: customerAgreement });
+  }
+  res.json(job);
+}));
 
 r.post("/:id/messages", auth, role("CUSTOMER", "PROVIDER"), ah(async (req, res) => {
   const { body } = parse(z.object({ body: z.string().trim().min(1).max(2000) }), req.body);
   const job = await getJob(req.params.id, req.user);
   if (!CHATTABLE.includes(job.status)) throw new HttpError(409, "This conversation is closed");
-  await prisma.message.create({ data: { jobId: job.id, senderId: req.user.id, body } });
+  const message = await prisma.message.create({ data: { jobId: job.id, senderId: req.user.id, body } });
   done(res, job.id);
+  const recipientId = req.user.id === job.customerId ? job.providerId : job.customerId;
+  emitUser(recipientId, "message:notification", {
+    id: message.id, jobId: job.id, jobTitle: job.title, senderName: req.user.name,
+    preview: body.slice(0, 180), createdAt: message.createdAt,
+  });
 }));
 
 // ---------- offers and agreement ----------
