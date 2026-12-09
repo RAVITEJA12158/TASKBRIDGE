@@ -8,12 +8,16 @@ export default function Admin() {
   const [tx, setTx] = useState([]);
   const [disputes, setDisputes] = useState([]);
   const [provs, setProvs] = useState([]);
+  const [reviewers, setReviewers] = useState([]);
+  const [reviewerForm, setReviewerForm] = useState({ name: "", email: "", password: "" });
   const [acc, setAcc] = useState({});
+  const [revokeNotes, setRevokeNotes] = useState({});
+  const [commissionInput, setCommissionInput] = useState("");
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
 
-  const load = () => Promise.all([api("/admin/overview"), api("/admin/transactions"), api("/admin/disputes"), api("/admin/providers")])
-    .then(([o, t, d, p]) => { setOv(o); setTx(t); setDisputes(d); setProvs(p); })
+  const load = () => Promise.all([api("/admin/overview"), api("/admin/transactions"), api("/admin/disputes"), api("/admin/providers"), api("/admin/reviewers")])
+    .then(([o, t, d, p, r]) => { setOv(o); setCommissionInput(String(o.commissionRate)); setTx(t); setDisputes(d); setProvs(p); setReviewers(r); })
     .catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   const act = async (fn, ok) => { setErr(""); setNote(""); try { await fn(); if (ok) setNote(ok); await load(); } catch (e) { setErr(e.message); } };
@@ -33,7 +37,8 @@ export default function Admin() {
       <div className="card">
         <h2>Commission rate</h2>
         <div className="commission-display"><b>{ov.commissionRate}%</b><span>flat platform fee on completed work</span></div>
-        <p className="mut">The fee is shown to providers before they take on work. Existing agreements keep the rate they were signed with.</p>
+        <p className="mut">Set a rate from 20% to 30%. Providers see the fee before accepting work; existing agreements keep the rate they were signed with.</p>
+        <div className="row2 commission-editor"><label>New commission rate (%)<input type="number" min="20" max="30" step="1" value={commissionInput} onChange={(e) => setCommissionInput(e.target.value)} /></label><button disabled={!/^([2][0-9]|30)$/.test(commissionInput)} onClick={() => act(() => api("/admin/settings/commission", { method: "PATCH", body: { commissionRate: Number(commissionInput) } }), "Commission rate updated")}>Save rate</button></div>
       </div>
 
       <div className="card scroll">
@@ -80,14 +85,28 @@ export default function Admin() {
         {provs.map((p) => (
           <div className="wk" key={p.userId}>
             <div className="row">
-              <div><b>{p.user.name}</b> <span className="mut">{p.user.email}</span><div className="mut">{p.razorpayAccountId || "No linked account yet"}</div></div>
+              <div><b>{p.user.name}</b> <span className="mut">{p.user.email}</span> <Pill s={p.verificationStatus} /><div className="mut">{p.razorpayAccountId || "No linked account yet"}</div></div>
               <div className="row2" style={{ margin: 0 }}>
                 <input placeholder="acc_ABC123" value={acc[p.userId] || ""} onChange={(e) => setAcc({ ...acc, [p.userId]: e.target.value })} style={{ margin: 0, width: 170 }} aria-label={`Linked account for ${p.user.name}`} />
                 <button onClick={() => act(() => api(`/admin/providers/${p.userId}/linked-account`, { method: "PATCH", body: { accountId: acc[p.userId] } }), "Saved")}>Save</button>
               </div>
             </div>
+            {p.verificationStatus === "VERIFIED" && <div className="row2 admin-revoke-row"><input aria-label={`Reason for revoking ${p.user.name}`} placeholder="Reason for revoking verification" value={revokeNotes[p.userId] || ""} onChange={(e) => setRevokeNotes({ ...revokeNotes, [p.userId]: e.target.value })} /><button className="o dg" disabled={(revokeNotes[p.userId] || "").trim().length < 5} onClick={() => act(() => api(`/admin/providers/${p.userId}/verification/revoke`, { method: "PATCH", body: { reason: revokeNotes[p.userId] } }), "Provider verification revoked")}>Revoke verification</button></div>}
           </div>
         ))}
+      </div>
+
+      <div className="card">
+        <h2>Verification reviewers</h2>
+        <p className="mut">Reviewers can access provider verification only. They cannot view payouts, payments, or platform settings.</p>
+        {reviewers.map((reviewer) => <div className="wk row" key={reviewer.id}><div><b>{reviewer.name}</b><div className="mut">{reviewer.email}</div></div><span className="mut">Added {new Date(reviewer.createdAt).toLocaleDateString()}</span></div>)}
+        {reviewers.length === 0 && <p className="mut">No reviewers yet.</p>}
+        <form className="reviewer-create-form" onSubmit={(e) => { e.preventDefault(); act(async () => { await api("/admin/reviewers", { method: "POST", body: reviewerForm }); setReviewerForm({ name: "", email: "", password: "" }); }, "Reviewer account created"); }}>
+          <label>Reviewer name<input required minLength={2} maxLength={80} value={reviewerForm.name} onChange={(e) => setReviewerForm({ ...reviewerForm, name: e.target.value })} /></label>
+          <label>Work email<input required type="email" value={reviewerForm.email} onChange={(e) => setReviewerForm({ ...reviewerForm, email: e.target.value })} /></label>
+          <label>Temporary password <span className="mut">(12+ characters)</span><input required type="password" minLength={12} value={reviewerForm.password} onChange={(e) => setReviewerForm({ ...reviewerForm, password: e.target.value })} autoComplete="new-password" /></label>
+          <button type="submit">Create reviewer</button>
+        </form>
       </div>
     </>
   );

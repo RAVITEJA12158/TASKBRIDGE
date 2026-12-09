@@ -76,6 +76,7 @@ enum VerificationDecision {
   PENDING
   APPROVED
   REJECTED
+  REVOKED
 }
 
 // Money is always stored as integer paise (1 INR = 100 paise).
@@ -318,7 +319,7 @@ model Review {
 
 model PlatformSetting {
   id             Int @id @default(1)
-  commissionRate Int @default(15)
+  commissionRate Int @default(20)
 }
 
 model WebhookEvent {

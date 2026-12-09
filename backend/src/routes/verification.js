@@ -65,7 +65,7 @@ r.get("/me", auth, role("PROVIDER"), ah(async (req, res) => {
     where: { providerId: req.user.id }, orderBy: { createdAt: "desc" },
     select: { id: true, status: true, idType: true, createdAt: true, decidedAt: true, rejectionReason: true, consentAt: true },
   });
-  const verificationStatus = latest?.status === "PENDING" ? "PENDING" : latest?.status === "APPROVED" ? "VERIFIED" : latest?.status === "REJECTED" ? "NEEDS_CHANGES" : "NOT_REQUESTED";
+  const verificationStatus = latest?.status === "PENDING" ? "PENDING" : latest?.status === "APPROVED" ? "VERIFIED" : ["REJECTED", "REVOKED"].includes(latest?.status) ? "NEEDS_CHANGES" : "NOT_REQUESTED";
   res.json({ ...profile, verificationStatus, verificationNote: latest?.rejectionReason || "", payoutReady: Boolean(profile?.razorpayAccountId), request: latest });
 }));
 

@@ -22,6 +22,18 @@ r.get("/", ah(async (req, res) => {
     { skills: { has: q } },
     { user: { name: { contains: q, mode: "insensitive" } } },
   ] } : {};
+  if (req.query.sort === "balanced") {
+    const providers = await prisma.providerProfile.findMany({ where, select: card });
+    const workloads = await prisma.job.groupBy({
+      by: ["providerId"],
+      where: { providerId: { in: providers.map((provider) => provider.userId) }, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+      _count: { _all: true },
+    });
+    const activeTasks = new Map(workloads.map((row) => [row.providerId, row._count._all]));
+    return res.json(providers
+      .map((provider) => ({ ...provider, activeTasks: activeTasks.get(provider.userId) || 0 }))
+      .sort((a, b) => Number(b.verificationStatus === "VERIFIED") - Number(a.verificationStatus === "VERIFIED") || a.activeTasks - b.activeTasks || b.ratingAvg - a.ratingAvg));
+  }
   const orderBy = req.query.sort === "price" ? { startingPrice: "asc" } : req.query.sort === "jobs" ? { jobsDone: "desc" } : { ratingAvg: "desc" };
   res.json(await prisma.providerProfile.findMany({ where, orderBy, select: card }));
 }));
@@ -81,6 +93,19 @@ r.get("/me/reviews", auth, role("PROVIDER"), ah(async (req, res) => {
     }),
   ]);
   res.json({ ratingAvg: profile?.ratingAvg || 0, ratingCount: profile?.ratingCount || 0, reviews });
+}));
+
+r.get("/me/summary", auth, role("PROVIDER"), ah(async (req, res) => {
+  const [completedTasks, earned, paidOut] = await Promise.all([
+    prisma.job.count({ where: { providerId: req.user.id, status: "COMPLETED" } }),
+    prisma.payout.aggregate({ where: { providerId: req.user.id }, _sum: { amount: true } }),
+    prisma.payout.aggregate({ where: { providerId: req.user.id, status: "PAID" }, _sum: { amount: true } }),
+  ]);
+  res.json({
+    completedTasks,
+    earnedPaise: earned._sum.amount || 0,
+    paidOutPaise: paidOut._sum.amount || 0,
+  });
 }));
 
 const workSchema = z.object({

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "../db.js";
 import { ah, HttpError, parse } from "../lib/http.js";
@@ -20,6 +21,31 @@ r.get("/overview", ah(async (_req, res) => {
   ]);
   const setting = await prisma.platformSetting.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
   res.json({ paymentsReceived: paid._sum.amount || 0, commissionEarned: payouts._sum.commission || 0, payoutsPending: pending._sum.amount || 0, commissionRate: setting.commissionRate, jobsByStatus: jobs });
+}));
+
+r.patch("/settings/commission", ah(async (req, res) => {
+  const { commissionRate } = parse(z.object({ commissionRate: z.number().int().min(20).max(30) }), req.body);
+  const setting = await prisma.platformSetting.upsert({ where: { id: 1 }, update: { commissionRate }, create: { id: 1, commissionRate } });
+  await audit(req.user.id, "settings.commission_updated", { commissionRate });
+  res.json({ commissionRate: setting.commissionRate });
+}));
+
+r.get("/reviewers", ah(async (_req, res) => {
+  res.json(await prisma.user.findMany({ where: { role: "REVIEWER" }, orderBy: { createdAt: "asc" }, select: { id: true, name: true, email: true, createdAt: true } }));
+}));
+
+r.post("/reviewers", ah(async (req, res) => {
+  const data = parse(z.object({
+    name: z.string().trim().min(2).max(80),
+    email: z.string().trim().toLowerCase().email(),
+    password: z.string().min(12).max(100),
+  }), req.body);
+  const reviewer = await prisma.user.create({
+    data: { name: data.name, email: data.email, passwordHash: await bcrypt.hash(data.password, 12), role: "REVIEWER" },
+    select: { id: true, name: true, email: true, createdAt: true },
+  });
+  await audit(req.user.id, "reviewer.created", { reviewerId: reviewer.id, email: reviewer.email });
+  res.status(201).json(reviewer);
 }));
 
 r.get("/transactions", ah(async (_req, res) => {
@@ -78,6 +104,21 @@ r.patch("/providers/:userId/linked-account", ah(async (req, res) => {
   await prisma.providerProfile.update({ where: { userId: req.params.userId }, data: { razorpayAccountId: accountId } });
   await prisma.verificationRequest.updateMany({ where: { providerId: req.params.userId, status: "APPROVED" }, data: { bankDetailsEncrypted: null } });
   await audit(req.user.id, "provider.linked_account", { userId: req.params.userId });
+  res.json({ ok: true });
+}));
+
+r.patch("/providers/:userId/verification/revoke", ah(async (req, res) => {
+  const { reason } = parse(z.object({ reason: z.string().trim().min(5).max(500) }), req.body);
+  const profile = await prisma.providerProfile.findUnique({ where: { userId: req.params.userId }, select: { verificationStatus: true } });
+  if (!profile) throw new HttpError(404, "Provider not found");
+  if (profile.verificationStatus !== "VERIFIED") throw new HttpError(409, "Only a verified provider can be revoked");
+  const decidedAt = new Date();
+  await prisma.$transaction(async (tx) => {
+    await tx.providerProfile.update({ where: { userId: req.params.userId }, data: { verificationStatus: "NEEDS_CHANGES", verifiedAt: null, verificationNote: reason, razorpayAccountId: null } });
+    const approved = await tx.verificationRequest.findFirst({ where: { providerId: req.params.userId, status: "APPROVED" }, orderBy: { createdAt: "desc" }, select: { id: true } });
+    if (approved) await tx.verificationRequest.update({ where: { id: approved.id }, data: { status: "REVOKED", reviewerId: req.user.id, decidedAt, rejectionReason: reason, bankDetailsEncrypted: null } });
+  });
+  await audit(req.user.id, "provider.verification.revoked", { providerId: req.params.userId, reason, decidedAt: decidedAt.toISOString() });
   res.json({ ok: true });
 }));
 

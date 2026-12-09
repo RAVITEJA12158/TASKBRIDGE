@@ -1,0 +1,1 @@
+ALTER TYPE "VerificationDecision" ADD VALUE IF NOT EXISTS 'REVOKED';

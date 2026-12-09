@@ -15,6 +15,8 @@ export default function Providers() {
   const [err, setErr] = useState("");
   const [retry, setRetry] = useState(0);
   const [verification, setVerification] = useState(null);
+  const [providerSummary, setProviderSummary] = useState(null);
+  const [summaryError, setSummaryError] = useState("");
   const [reviewSummary, setReviewSummary] = useState(null);
   const [reviewsLoading, setReviewsLoading] = useState(false);
   const [reviewsError, setReviewsError] = useState("");
@@ -32,6 +34,10 @@ export default function Providers() {
 
   useEffect(() => {
     if (isProvider) api("/verification/me").then(setVerification).catch(() => setVerification(null));
+  }, [isProvider]);
+
+  useEffect(() => {
+    if (isProvider) api("/providers/me/summary").then(setProviderSummary).catch((e) => setSummaryError(e.message));
   }, [isProvider]);
 
   async function loadReviews() {
@@ -76,6 +82,26 @@ export default function Providers() {
         </section>
       )}
 
+      {isProvider && (
+        <section className="provider-stats" aria-label="Your work and earnings">
+          <article className="card provider-stat-card">
+            <span className="eyebrow">Completed tasks</span>
+            <strong>{providerSummary ? providerSummary.completedTasks.toLocaleString("en-IN") : "—"}</strong>
+            <span className="mut">Customer approved</span>
+          </article>
+          <article className="card provider-stat-card">
+            <span className="eyebrow">Earned so far</span>
+            <strong>{providerSummary ? inr(providerSummary.earnedPaise) : "—"}</strong>
+            <span className="mut">Your share after the platform fee</span>
+          </article>
+          <article className="card provider-stat-card">
+            <span className="eyebrow">Paid out</span>
+            <strong>{providerSummary ? inr(providerSummary.paidOutPaise) : "—"}</strong>
+            <span className="mut">{providerSummary ? `${inr(Math.max(0, providerSummary.earnedPaise - providerSummary.paidOutPaise))} not yet paid` : summaryError || "Loading earnings"}</span>
+          </article>
+        </section>
+      )}
+
       {isProvider && verification && (verification.verificationStatus !== "VERIFIED" || !verification.payoutReady) && (
         <section className="verify-nudge">
           <div>
@@ -115,9 +141,9 @@ export default function Providers() {
 
       <div className="market-head">
         <div><div className="eyebrow">Browse the community</div><h2>{isProvider ? "Meet other providers" : "Find your fit"}</h2><p className="mut" style={{ margin: 0 }}>{isProvider ? "See how other professionals present their work." : list === null ? "Finding providers for you…" : `${displayed.length} ${displayed.length === 1 ? "provider" : "providers"} to explore`}</p></div>
-        {!isProvider && <div className="directory-controls"><label className="verified-filter"><input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} /> Verified only</label><div className="market-tools"><label htmlFor="provider-sort">Sort</label><select id="provider-sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div></div>}
+        {!isProvider && <div className="directory-controls"><label className="verified-filter"><input type="checkbox" checked={verifiedOnly} onChange={(e) => setVerifiedOnly(e.target.checked)} /> Verified only</label><div className="market-tools"><label htmlFor="provider-sort">Sort</label><select id="provider-sort" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="balanced">Balanced workload</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div></div>}
       </div>
-      {isProvider && <div className="searchbar"><input aria-label="Search providers" placeholder="Search by name or skill" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort providers" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div>}
+      {isProvider && <div className="searchbar"><input aria-label="Search providers" placeholder="Search by name or skill" value={q} onChange={(e) => setQ(e.target.value)} /><select aria-label="Sort providers" value={sort} onChange={(e) => setSort(e.target.value)}><option value="rating">Recommended</option><option value="balanced">Balanced workload</option><option value="jobs">Most experienced</option><option value="price">Lowest starting price</option></select></div>}
       <div className="quick-skills" aria-label="Popular searches"><span className="mut">Popular:</span>{quickSkills.map((skill) => <button className={q.toLowerCase() === skill.toLowerCase() ? "skill-tag active" : "skill-tag"} key={skill} onClick={() => setQ(q === skill ? "" : skill)}>{skill}</button>)}</div>
 
       <div id="expert-list" className="provider-results">
@@ -131,6 +157,7 @@ export default function Providers() {
                 <div className="provider-name-line"><b className="nm">{p.user.name}</b>{p.verificationStatus === "VERIFIED" ? <span className="verified-badge small"><span>✓</span> Verified</span> : <span className="unverified-badge">{p.verificationStatus === "PENDING" ? "Review pending" : "Not verified"}</span>}{p.ratingAvg > 0 && <span className="rating">★ {p.ratingAvg}</span>}</div>
                 <div>{p.headline || "Independent professional"}</div>
                 <div className="provider-meta">{p.location || "Remote"} <span className="dot">·</span> {p.jobsDone} projects completed</div>
+                {p.activeTasks !== undefined && <div className="provider-meta workload-meta">{p.activeTasks} active {p.activeTasks === 1 ? "task" : "tasks"}</div>}
                 <div className="mut sk">{p.skills.slice(0, 5).join("  ·  ")}</div>
               </div>
               <div className="pc"><span className="mut">Starting at</span><b>{inr(p.startingPrice)}</b><span className={p.negotiationEnabled ? "price-style negotiable" : "price-style fixed"}>{p.negotiationEnabled ? "Open to offers" : "Fixed price"}</span><span className="view-profile">View profile <span aria-hidden="true">→</span></span></div>
