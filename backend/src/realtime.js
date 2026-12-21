@@ -9,9 +9,12 @@ let io;
 // All writes go through the REST API, so every rule is enforced in one place.
 export function initRealtime(server) {
   io = new Server(server, { cors: { origin: config.clientUrl } });
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     try {
-      socket.data.user = verify(socket.handshake.auth?.token);
+      const payload = verify(socket.handshake.auth?.token);
+      const user = await prisma.user.findUnique({ where: { id: payload.sub }, select: { id: true, role: true } });
+      if (!user) throw new Error("unauthorized");
+      socket.data.user = { sub: user.id, role: user.role };
       next();
     } catch {
       next(new Error("unauthorized"));
@@ -21,11 +24,16 @@ export function initRealtime(server) {
     const user = socket.data.user;
     if (user?.sub) socket.join(`user:${user.sub}`);
     socket.on("job:join", async (jobId, ack) => {
-      const job = await prisma.job.findUnique({ where: { id: String(jobId) }, select: { customerId: true, providerId: true } });
-      const u = socket.data.user;
-      const allowed = job && (u.role === "ADMIN" || [job.customerId, job.providerId].includes(u.sub));
-      if (allowed) socket.join(`job:${jobId}`);
-      ack?.({ ok: Boolean(allowed) });
+      const respond = typeof ack === "function" ? ack : () => {};
+      try {
+        const job = await prisma.job.findUnique({ where: { id: String(jobId) }, select: { customerId: true, providerId: true } });
+        const u = socket.data.user;
+        const allowed = job && (u.role === "ADMIN" || [job.customerId, job.providerId].includes(u.sub));
+        if (allowed) socket.join(`job:${jobId}`);
+        respond({ ok: Boolean(allowed) });
+      } catch {
+        respond({ ok: false });
+      }
     });
   });
 }

@@ -7,14 +7,6 @@ import { Pill, Steps, Err } from "../components/Bits.jsx";
 
 const isUrl = (s) => /^https?:\/\//i.test(s || "");
 const plusDays = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
-const loadRazorpay = () => new Promise((res) => {
-  if (window.Razorpay) return res();
-  const s = document.createElement("script");
-  s.src = "https://checkout.razorpay.com/v1/checkout.js";
-  s.onload = res;
-  document.body.appendChild(s);
-});
-
 export default function Job() {
   const { id } = useParams();
   const { user } = useAuth();
@@ -25,6 +17,8 @@ export default function Job() {
   const [sub, setSub] = useState({ link: "", note: "", files: [] });
   const [reason, setReason] = useState("");
   const [rev, setRev] = useState({ rating: 5, comment: "" });
+  const [paymentInfo, setPaymentInfo] = useState(null);
+  const [qrSecondsLeft, setQrSecondsLeft] = useState(60);
   const chat = useRef(null);
 
   const load = useCallback(() => api(`/jobs/${id}`).then(setJob).catch((e) => setErr(e.message)), [id]);
@@ -36,6 +30,20 @@ export default function Job() {
     return () => s.disconnect();
   }, [id, load]);
   useEffect(() => { if (chat.current) chat.current.scrollTop = chat.current.scrollHeight; }, [job?.messages.length, job?.offers.length]);
+  useEffect(() => {
+    if (!paymentInfo) return;
+    const expiresAt = Date.now() + 60_000;
+    setQrSecondsLeft(60);
+    const timer = setInterval(() => {
+      const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+      setQrSecondsLeft(left);
+      if (left === 0) {
+        clearInterval(timer);
+        setPaymentInfo(null);
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [paymentInfo]);
 
   const act = async (fn) => { setErr(""); try { await fn(); await load(); } catch (e) { setErr(e.message); } };
   const post = (path, body) => api(`/jobs/${id}${path}`, { method: "POST", body });
@@ -51,14 +59,13 @@ export default function Job() {
   const name = (uid) => (uid === job.customerId ? job.customer.name : job.provider.name);
 
   async function startPayment() {
-    const o = await api(`/payments/jobs/${id}/order`, { method: "POST" });
-    const verify = (r) => act(() => api("/payments/verify", { method: "POST", body: r }));
-    if (o.mock) return verify({ razorpay_order_id: o.orderId, razorpay_payment_id: `pay_mock_${Date.now()}`, razorpay_signature: "mock_signature" });
-    await loadRazorpay();
-    new window.Razorpay({
-      key: o.keyId, order_id: o.orderId, amount: o.amount, currency: o.currency, name: "TaskBridge", description: job.title,
-      prefill: { name: user.name, email: user.email }, handler: verify,
-    }).open();
+    setPaymentInfo(await api(`/payments/jobs/${id}/order`, { method: "POST" }));
+  }
+
+  async function reportPayment() {
+    await api(`/payments/${paymentInfo.paymentId}/mark-sent`, { method: "POST" });
+    setPaymentInfo(null);
+    await load();
   }
 
   function submitWork() {
@@ -123,7 +130,11 @@ export default function Job() {
           </div>
 
           {st === "AGREED" && isCustomer && (
-            <div className="card row"><span>Pay {inr(ag.amount)} to start. Payment is held until you approve the delivery.</span><button onClick={() => act(startPayment)}>Pay now</button></div>
+            <div className="card">
+              <div className="row"><span>Pay {inr(ag.amount)} using the TaskBridge QR. Work starts after the admin confirms payment.</span>{!paymentInfo && pay?.status !== "AWAITING_CONFIRMATION" && <button onClick={() => act(startPayment)}>Show payment QR</button>}</div>
+              {paymentInfo && <div className="manual-payment"><img src={paymentInfo.qrImageUrl} alt="TaskBridge payment QR code" /><p>Scan and pay <b>{inr(paymentInfo.amount)}</b>{paymentInfo.upiId && <> to <b>{paymentInfo.upiId}</b></>}.</p><p className="mut">QR closes in 00:{String(qrSecondsLeft).padStart(2, "0")}. After paying, report it here. Your job starts once we verify the payment.</p><button onClick={() => act(reportPayment)}>I’ve paid</button></div>}
+              {pay?.status === "AWAITING_CONFIRMATION" && <p className="mut">Payment reported. Waiting for the admin to confirm it.</p>}
+            </div>
           )}
           {st === "AGREED" && isProvider && <div className="card mut">Waiting for the customer’s payment.</div>}
 

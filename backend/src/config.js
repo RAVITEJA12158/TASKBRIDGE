@@ -10,28 +10,22 @@ const need = (k) => {
   return process.env[k];
 };
 
-const mock = process.env.RAZORPAY_MOCK === "true";
+const jwtSecret = need("JWT_SECRET");
+if (process.env.NODE_ENV === "production" && (jwtSecret.length < 32 || /replace-with|change-me|example|development/i.test(jwtSecret))) {
+  throw new Error("In production, JWT_SECRET must be a private random value with at least 32 characters");
+}
 
 export const config = {
   port: Number(process.env.PORT) || 4000,
   clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
-  jwtSecret: need("JWT_SECRET"),
-  uploadDir: process.env.UPLOAD_DIR || "uploads",
+  jwtSecret,
+  uploadDir: path.resolve(backendDir, process.env.UPLOAD_DIR || "uploads"),
   bankDataKey: process.env.BANK_DATA_ENCRYPTION_KEY || "",
   cloudinary: {
     cloudName: process.env.CLOUDINARY_CLOUD_NAME || "",
     apiKey: process.env.CLOUDINARY_API_KEY || "",
     apiSecret: process.env.CLOUDINARY_API_SECRET || "",
   },
-  rzp: {
-    mock,
-    keyId: process.env.RAZORPAY_KEY_ID || "",
-    keySecret: process.env.RAZORPAY_KEY_SECRET || "",
-    webhookSecret: process.env.RAZORPAY_WEBHOOK_SECRET || "",
-  },
+  paymentQrImageUrl: process.env.PAYMENT_QR_IMAGE_URL || "",
+  paymentUpiId: process.env.PAYMENT_UPI_ID || "",
 };
-
-if (mock && process.env.NODE_ENV === "production") throw new Error("RAZORPAY_MOCK must be false in production");
-if (!mock && !(config.rzp.keyId && config.rzp.keySecret && config.rzp.webhookSecret)) {
-  throw new Error("Set RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET, or RAZORPAY_MOCK=true");
-}

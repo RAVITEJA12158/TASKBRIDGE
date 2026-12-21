@@ -56,17 +56,17 @@ const submissionSchema = z.object({
   ifsc: z.string().trim().toUpperCase().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, "Enter a valid IFSC code"),
   accountType: z.enum(["SAVINGS", "CURRENT"]),
   consent: z.literal("true", { errorMap: () => ({ message: "Please confirm identity verification consent" }) }),
-  bankConsent: z.literal("true", { errorMap: () => ({ message: "Please consent to share payout details with Razorpay" }) }),
+  bankConsent: z.literal("true", { errorMap: () => ({ message: "Please consent to share payout details with TaskBridge for manual payouts" }) }),
 });
 
 r.get("/me", auth, role("PROVIDER"), ah(async (req, res) => {
-  const profile = await prisma.providerProfile.findUnique({ where: { userId: req.user.id }, select: { verificationStatus: true, verificationRequestedAt: true, verifiedAt: true, verificationNote: true, razorpayAccountId: true } });
+  const profile = await prisma.providerProfile.findUnique({ where: { userId: req.user.id }, select: { verificationStatus: true, verificationRequestedAt: true, verifiedAt: true, verificationNote: true } });
   const latest = await prisma.verificationRequest.findFirst({
     where: { providerId: req.user.id }, orderBy: { createdAt: "desc" },
     select: { id: true, status: true, idType: true, createdAt: true, decidedAt: true, rejectionReason: true, consentAt: true },
   });
   const verificationStatus = latest?.status === "PENDING" ? "PENDING" : latest?.status === "APPROVED" ? "VERIFIED" : ["REJECTED", "REVOKED"].includes(latest?.status) ? "NEEDS_CHANGES" : "NOT_REQUESTED";
-  res.json({ ...profile, verificationStatus, verificationNote: latest?.rejectionReason || "", payoutReady: Boolean(profile?.razorpayAccountId), request: latest });
+  res.json({ ...profile, verificationStatus, verificationNote: latest?.rejectionReason || "", payoutReady: verificationStatus === "VERIFIED", request: latest });
 }));
 
 r.post("/me", auth, role("PROVIDER"), receiveDocuments, ah(async (req, res) => {
@@ -127,7 +127,7 @@ r.get("/requests", auth, role("ADMIN", "REVIEWER"), ah(async (req, res) => {
   const where = req.user.role === "ADMIN" ? {
     OR: [
       { status: "PENDING" },
-      { status: "APPROVED", bankDetailsEncrypted: { not: null }, provider: { is: { razorpayAccountId: null } } },
+      { status: "APPROVED", bankDetailsEncrypted: { not: null } },
     ],
   } : { status: "PENDING" };
   res.json(await prisma.verificationRequest.findMany({

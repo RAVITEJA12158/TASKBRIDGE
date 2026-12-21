@@ -34,19 +34,19 @@ async function main() {
   await prisma.user.upsert({ where: { email: "asha@demo.dev" }, update: {}, create: { name: "Asha Verma", email: "asha@demo.dev", role: "CUSTOMER", passwordHash: hash("Demo@12345") } });
 
   await provider("Ravi Kumar", "ravi@demo.dev", {
-    headline: "Python and data automation specialist", location: "Hyderabad, India", razorpayAccountId: process.env.RAZORPAY_MOCK === "true" ? "acc_MOCKDEMO" : undefined, skills: ["Python", "Data cleaning", "Debugging", "Excel automation"], startingPrice: 30000,
+    headline: "Python and data automation specialist", location: "Hyderabad, India", skills: ["Python", "Data cleaning", "Debugging", "Excel automation"], startingPrice: 30000,
     about: "I build and fix small scripts, bots and data pipelines. I use AI coding tools to move quickly, then test every deliverable by hand.",
     ratingAvg: 4.8, ratingCount: 42, jobsDone: 42,
     works: { create: [{ title: "CSV cleanup for a retail shop", description: "Merged 12 inconsistent sales files into one clean monthly report." }, { title: "Order alert bot", description: "Telegram bot that posts new orders to a team group." }] },
   }, { verifiedDemo: true, reviewerId: reviewer.id });
   await provider("Meera Nair", "meera@demo.dev", {
-    headline: "Writer and presentation designer", location: "Kochi, India", razorpayAccountId: process.env.RAZORPAY_MOCK === "true" ? "acc_MOCKDEMO" : undefined, skills: ["Résumés", "Blog posts", "Slide decks", "Proofreading"], startingPrice: 20000,
+    headline: "Writer and presentation designer", location: "Kochi, India", skills: ["Résumés", "Blog posts", "Slide decks", "Proofreading"], startingPrice: 20000,
     about: "AI-assisted drafting, then edited and fact-checked by me. I keep your voice and your facts intact.",
     ratingAvg: 4.6, ratingCount: 65, jobsDone: 65,
     works: { create: [{ title: "Résumé rewrite for a fresher", description: "Reworked a one-page résumé. The client received three interview calls." }] },
   });
   await provider("Kiran Rao", "kiran@demo.dev", {
-    headline: "UI designer and web developer", location: "Bengaluru, India", razorpayAccountId: process.env.RAZORPAY_MOCK === "true" ? "acc_MOCKDEMO" : undefined, skills: ["React", "Tailwind", "Landing pages", "Figma"], startingPrice: 60000,
+    headline: "UI designer and web developer", location: "Bengaluru, India", skills: ["React", "Tailwind", "Landing pages", "Figma"], startingPrice: 60000,
     about: "I turn rough ideas into clean, responsive pages. AI helps me move fast while the design decisions stay human.",
     ratingAvg: 4.9, ratingCount: 28, jobsDone: 28,
     works: { create: [{ title: "Landing page for a tutoring centre", description: "Responsive React page, live in three days." }] },

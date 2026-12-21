@@ -1,0 +1,10 @@
+ALTER TYPE "PaymentStatus" ADD VALUE 'AWAITING_CONFIRMATION';
+DROP INDEX "Payment_razorpayOrderId_key";
+DROP INDEX "Payment_razorpayPaymentId_key";
+DROP INDEX "Payout_razorpayTransferId_key";
+ALTER TABLE "Payment" RENAME COLUMN "razorpayOrderId" TO "reference";
+ALTER TABLE "Payment" DROP COLUMN "razorpayPaymentId";
+ALTER TABLE "Payout" DROP COLUMN "razorpayTransferId";
+ALTER TABLE "ProviderProfile" DROP COLUMN "razorpayAccountId";
+DROP TABLE "WebhookEvent";
+CREATE UNIQUE INDEX "Payment_reference_key" ON "Payment"("reference");

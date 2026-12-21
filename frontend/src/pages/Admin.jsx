@@ -7,17 +7,15 @@ export default function Admin() {
   const [ov, setOv] = useState(null);
   const [tx, setTx] = useState([]);
   const [disputes, setDisputes] = useState([]);
-  const [provs, setProvs] = useState([]);
   const [reviewers, setReviewers] = useState([]);
   const [reviewerForm, setReviewerForm] = useState({ name: "", email: "", password: "" });
-  const [acc, setAcc] = useState({});
   const [revokeNotes, setRevokeNotes] = useState({});
   const [commissionInput, setCommissionInput] = useState("");
   const [err, setErr] = useState("");
   const [note, setNote] = useState("");
 
-  const load = () => Promise.all([api("/admin/overview"), api("/admin/transactions"), api("/admin/disputes"), api("/admin/providers"), api("/admin/reviewers")])
-    .then(([o, t, d, p, r]) => { setOv(o); setCommissionInput(String(o.commissionRate)); setTx(t); setDisputes(d); setProvs(p); setReviewers(r); })
+  const load = () => Promise.all([api("/admin/overview"), api("/admin/transactions"), api("/admin/disputes"), api("/admin/reviewers")])
+    .then(([o, t, d, r]) => { setOv(o); setCommissionInput(String(o.commissionRate)); setTx(t); setDisputes(d); setReviewers(r); })
     .catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
   const act = async (fn, ok) => { setErr(""); setNote(""); try { await fn(); if (ok) setNote(ok); await load(); } catch (e) { setErr(e.message); } };
@@ -49,10 +47,10 @@ export default function Admin() {
             {tx.map((t) => (
               <tr key={t.id}>
                 <td>{t.agreement.job.title}</td>
-                <td>{inr(t.amount)} <Pill s={t.status} /></td>
+                <td>{inr(t.amount)} <Pill s={t.status} />{t.status === "AWAITING_CONFIRMATION" && <button onClick={() => act(() => api(`/admin/payments/${t.id}/confirm`, { method: "POST" }), "Payment confirmed; provider can start work")}>Confirm payment</button>}</td>
                 <td>{t.payout ? inr(t.payout.commission) : "–"}</td>
                 <td>{t.payout ? inr(t.payout.amount) : "–"}</td>
-                <td>{t.payout ? <><Pill s={t.payout.status} /> {["PENDING", "FAILED"].includes(t.payout.status) && <button onClick={() => act(() => api(`/admin/payouts/${t.payout.id}/retry`, { method: "POST" }), "Payout retried")}>Send payout</button>}{t.payout.failureReason && <div className="mut">{t.payout.failureReason}</div>}</> : "–"}</td>
+                <td>{t.payout ? <><Pill s={t.payout.status} /> {t.payout.status === "PENDING" && <button onClick={() => act(() => api(`/admin/payouts/${t.payout.id}/mark-paid`, { method: "POST" }), "Payout recorded as sent")}>Mark manually paid</button>}</> : "–"}</td>
               </tr>
             ))}
             {tx.length === 0 && <tr><td colSpan="5" className="mut">No transactions yet.</td></tr>}
@@ -77,24 +75,7 @@ export default function Admin() {
         {disputes.length === 0 && <p className="mut">No disputes.</p>}
       </div>
 
-      <div className="card row"><div><div className="eyebrow">Identity and payout setup</div><h2>Provider verification</h2><p className="mut">Review ID documents and prepare approved providers for Razorpay Route.</p></div><Link to="/verification"><button className="o">Open verification queue</button></Link></div>
-
-      <div className="card">
-        <h2>Provider payout accounts</h2>
-        <p className="mut">Onboard each provider as a Razorpay Route linked account, then paste the acc_… id here.</p>
-        {provs.map((p) => (
-          <div className="wk" key={p.userId}>
-            <div className="row">
-              <div><b>{p.user.name}</b> <span className="mut">{p.user.email}</span> <Pill s={p.verificationStatus} /><div className="mut">{p.razorpayAccountId || "No linked account yet"}</div></div>
-              <div className="row2" style={{ margin: 0 }}>
-                <input placeholder="acc_ABC123" value={acc[p.userId] || ""} onChange={(e) => setAcc({ ...acc, [p.userId]: e.target.value })} style={{ margin: 0, width: 170 }} aria-label={`Linked account for ${p.user.name}`} />
-                <button onClick={() => act(() => api(`/admin/providers/${p.userId}/linked-account`, { method: "PATCH", body: { accountId: acc[p.userId] } }), "Saved")}>Save</button>
-              </div>
-            </div>
-            {p.verificationStatus === "VERIFIED" && <div className="row2 admin-revoke-row"><input aria-label={`Reason for revoking ${p.user.name}`} placeholder="Reason for revoking verification" value={revokeNotes[p.userId] || ""} onChange={(e) => setRevokeNotes({ ...revokeNotes, [p.userId]: e.target.value })} /><button className="o dg" disabled={(revokeNotes[p.userId] || "").trim().length < 5} onClick={() => act(() => api(`/admin/providers/${p.userId}/verification/revoke`, { method: "PATCH", body: { reason: revokeNotes[p.userId] } }), "Provider verification revoked")}>Revoke verification</button></div>}
-          </div>
-        ))}
-      </div>
+      <div className="card row"><div><div className="eyebrow">Identity and payout setup</div><h2>Provider verification</h2><p className="mut">Review provider identity and payout details for manual payouts.</p></div><Link to="/verification"><button className="o">Open verification queue</button></Link></div>
 
       <div className="card">
         <h2>Verification reviewers</h2>

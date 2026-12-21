@@ -6,8 +6,7 @@ import { ah, HttpError, parse } from "../lib/http.js";
 import { auth, role } from "../lib/auth.js";
 import { audit } from "../lib/audit.js";
 import { emitJob } from "../realtime.js";
-import { createPayout, sendPayout } from "../services/payouts.js";
-import { refundPayment } from "../services/razorpay.js";
+import { createPayout } from "../services/payouts.js";
 
 const r = Router();
 r.use(auth, role("ADMIN"));
@@ -64,47 +63,59 @@ r.post("/disputes/:jobId/resolve", ah(async (req, res) => {
   if (!payment || payment.status !== "PAID") throw new HttpError(409, "There is no captured payment for this job");
 
   if (decision === "release") {
-    const payout = await prisma.$transaction(async (tx) => {
-      await tx.dispute.update({ where: { id: job.dispute.id }, data: { status: "RELEASED", resolvedAt: new Date() } });
-      await tx.job.update({ where: { id: job.id }, data: { status: "COMPLETED" } });
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.dispute.updateMany({ where: { id: job.dispute.id, status: "OPEN" }, data: { status: "RELEASED", resolvedAt: new Date() } });
+      if (!claimed.count) throw new HttpError(409, "This dispute has already been resolved");
+      const completed = await tx.job.updateMany({ where: { id: job.id, status: "DISPUTED" }, data: { status: "COMPLETED" } });
+      if (!completed.count) throw new HttpError(409, "This job is no longer disputed");
       await tx.providerProfile.update({ where: { userId: job.providerId }, data: { jobsDone: { increment: 1 } } });
-      await tx.message.create({ data: { jobId: job.id, kind: "SYSTEM", body: "The dispute was resolved in the provider's favour. Payout has started." } });
+      await tx.message.create({ data: { jobId: job.id, kind: "SYSTEM", body: "The dispute was resolved in the provider's favour. The administrator will send the provider's payout manually." } });
       return createPayout(job.id, tx);
     });
-    await sendPayout(payout.id);
   } else {
-    const transferred = ["PROCESSING", "PAID"].includes(payment.payout?.status);
-    await refundPayment({ paymentId: payment.razorpayPaymentId, amount: payment.amount, reverseTransfers: transferred });
-    await prisma.$transaction([
-      prisma.payment.update({ where: { id: payment.id }, data: { status: "REFUNDED" } }),
-      prisma.dispute.update({ where: { id: job.dispute.id }, data: { status: "REFUNDED", resolvedAt: new Date() } }),
-      prisma.job.update({ where: { id: job.id }, data: { status: "CANCELLED" } }),
-      prisma.message.create({ data: { jobId: job.id, kind: "SYSTEM", body: "The dispute was resolved in the customer's favour. The payment is being refunded." } }),
-    ]);
+    await prisma.$transaction(async (tx) => {
+      const claimed = await tx.dispute.updateMany({ where: { id: job.dispute.id, status: "OPEN" }, data: { status: "REFUNDED", resolvedAt: new Date() } });
+      if (!claimed.count) throw new HttpError(409, "This dispute has already been resolved");
+      const refunded = await tx.payment.updateMany({ where: { id: payment.id, status: "PAID" }, data: { status: "REFUNDED" } });
+      if (!refunded.count) throw new HttpError(409, "This payment is no longer available to refund");
+      const cancelled = await tx.job.updateMany({ where: { id: job.id, status: "DISPUTED" }, data: { status: "CANCELLED" } });
+      if (!cancelled.count) throw new HttpError(409, "This job is no longer disputed");
+      await tx.message.create({ data: { jobId: job.id, kind: "SYSTEM", body: "The dispute was resolved in the customer's favour. The administrator will send the refund manually." } });
+    });
   }
   await audit(req.user.id, `dispute.${decision}`, { jobId: job.id });
   emitJob(job.id);
   res.json({ ok: true });
 }));
 
-r.post("/payouts/:id/retry", ah(async (req, res) => {
-  const p = await sendPayout(req.params.id);
-  if (!p) throw new HttpError(404, "Payout not found");
-  res.json(p);
-}));
-
-// Providers must be onboarded as Razorpay Route linked accounts (Dashboard or API).
-// Paste the resulting acc_... id here so payouts can be sent.
-r.get("/providers", ah(async (_req, res) => {
-  res.json(await prisma.providerProfile.findMany({ select: { userId: true, razorpayAccountId: true, verificationStatus: true, user: { select: { name: true, email: true } } } }));
-}));
-
-r.patch("/providers/:userId/linked-account", ah(async (req, res) => {
-  const { accountId } = parse(z.object({ accountId: z.string().trim().regex(/^acc_[A-Za-z0-9]+$/, "Expected an id like acc_ABC123") }), req.body);
-  await prisma.providerProfile.update({ where: { userId: req.params.userId }, data: { razorpayAccountId: accountId } });
-  await prisma.verificationRequest.updateMany({ where: { providerId: req.params.userId, status: "APPROVED" }, data: { bankDetailsEncrypted: null } });
-  await audit(req.user.id, "provider.linked_account", { userId: req.params.userId });
+r.post("/payments/:id/confirm", ah(async (req, res) => {
+  const pay = await prisma.payment.findUnique({ where: { id: req.params.id }, include: { agreement: { include: { job: true } } } });
+  if (!pay) throw new HttpError(404, "Payment not found");
+  if (pay.status !== "AWAITING_CONFIRMATION") throw new HttpError(409, "Payment is not awaiting confirmation");
+  const jobId = pay.agreement.jobId;
+  await prisma.$transaction(async (tx) => {
+    const started = await tx.job.updateMany({ where: { id: jobId, status: "AGREED" }, data: { status: "IN_PROGRESS" } });
+    if (!started.count) throw new HttpError(409, "This job is no longer waiting for payment");
+    const changed = await tx.payment.updateMany({ where: { id: pay.id, status: "AWAITING_CONFIRMATION" }, data: { status: "PAID", paidAt: new Date() } });
+    if (!changed.count) throw new HttpError(409, "Payment was already confirmed");
+    await tx.message.create({ data: { jobId, kind: "SYSTEM", body: "The customer's QR payment was confirmed. The provider can start work." } });
+  });
+  await audit(req.user.id, "payment.confirmed_manually", { paymentId: pay.id });
+  emitJob(jobId);
   res.json({ ok: true });
+}));
+
+r.post("/payouts/:id/mark-paid", ah(async (req, res) => {
+  const payout = await prisma.payout.findUnique({ where: { id: req.params.id }, include: { payment: { include: { agreement: true } } } });
+  if (!payout) throw new HttpError(404, "Payout not found");
+  if (payout.status === "PAID") return res.json(payout);
+  const changed = await prisma.payout.updateMany({ where: { id: payout.id, status: { not: "PAID" } }, data: { status: "PAID", paidAt: new Date(), failureReason: null } });
+  const updated = await prisma.payout.findUnique({ where: { id: payout.id } });
+  if (!changed.count && updated?.status !== "PAID") throw new HttpError(409, "This payout could not be marked as paid");
+  if (!changed.count) return res.json(updated);
+  await audit(req.user.id, "payout.marked_paid_manually", { payoutId: payout.id });
+  emitJob(payout.payment.agreement.jobId);
+  res.json(updated);
 }));
 
 r.patch("/providers/:userId/verification/revoke", ah(async (req, res) => {
@@ -114,7 +125,7 @@ r.patch("/providers/:userId/verification/revoke", ah(async (req, res) => {
   if (profile.verificationStatus !== "VERIFIED") throw new HttpError(409, "Only a verified provider can be revoked");
   const decidedAt = new Date();
   await prisma.$transaction(async (tx) => {
-    await tx.providerProfile.update({ where: { userId: req.params.userId }, data: { verificationStatus: "NEEDS_CHANGES", verifiedAt: null, verificationNote: reason, razorpayAccountId: null } });
+    await tx.providerProfile.update({ where: { userId: req.params.userId }, data: { verificationStatus: "NEEDS_CHANGES", verifiedAt: null, verificationNote: reason } });
     const approved = await tx.verificationRequest.findFirst({ where: { providerId: req.params.userId, status: "APPROVED" }, orderBy: { createdAt: "desc" }, select: { id: true } });
     if (approved) await tx.verificationRequest.update({ where: { id: approved.id }, data: { status: "REVOKED", reviewerId: req.user.id, decidedAt, rejectionReason: reason, bankDetailsEncrypted: null } });
   });

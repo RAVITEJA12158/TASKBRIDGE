@@ -35,6 +35,7 @@ enum OfferStatus {
 
 enum PaymentStatus {
   CREATED
+  AWAITING_CONFIRMATION
   PAID
   FAILED
   REFUNDED
@@ -111,7 +112,6 @@ model ProviderProfile {
   ratingAvg          Float   @default(0)
   ratingCount        Int     @default(0)
   jobsDone           Int     @default(0)
-  razorpayAccountId  String?
   verificationStatus ProviderVerificationStatus @default(NOT_REQUESTED)
   verificationRequestedAt DateTime?
   verifiedAt         DateTime?
@@ -245,9 +245,9 @@ model Payment {
   agreement          Agreement     @relation(fields: [agreementId], references: [id])
   amount             Int
   currency           String        @default("INR")
-  razorpayOrderId    String        @unique
-  razorpayPaymentId  String?       @unique
+  reference          String        @unique
   status             PaymentStatus @default(CREATED)
+  qrShownCount       Int           @default(0)
   paidAt             DateTime?
   createdAt          DateTime      @default(now())
 
@@ -262,7 +262,6 @@ model Payout {
   amount             Int
   commission         Int
   status             PayoutStatus @default(PENDING)
-  razorpayTransferId String?      @unique
   failureReason      String?
   paidAt             DateTime?
   createdAt          DateTime     @default(now())
@@ -320,12 +319,6 @@ model Review {
 model PlatformSetting {
   id             Int @id @default(1)
   commissionRate Int @default(20)
-}
-
-model WebhookEvent {
-  id        String   @id
-  type      String
-  createdAt DateTime @default(now())
 }
 
 model AuditLog {

@@ -26,10 +26,11 @@ export default function Providers() {
   const featured = directory.find((p) => p.verificationStatus === "VERIFIED") || directory[0];
 
   useEffect(() => {
+    let active = true;
     const t = setTimeout(() => {
-      api(`/providers?q=${encodeURIComponent(q)}&sort=${sort}`).then((d) => { setList(d); setErr(""); }).catch((e) => { setErr(e.message); setList([]); });
+      api(`/providers?q=${encodeURIComponent(q)}&sort=${sort}`).then((d) => { if (active) { setList(d); setErr(""); } }).catch((e) => { if (active) { setErr(e.message); setList([]); } });
     }, 250);
-    return () => clearTimeout(t);
+    return () => { active = false; clearTimeout(t); };
   }, [q, sort, retry]);
 
   useEffect(() => {
@@ -107,7 +108,7 @@ export default function Providers() {
           <div>
             <span className="verify-state">{verification.verificationStatus === "PENDING" ? "In review" : verification.verificationStatus === "VERIFIED" ? "Identity approved" : "Not verified"}</span>
             <h2>{verification.verificationStatus === "PENDING" ? "Your identity review is in progress" : verification.verificationStatus === "VERIFIED" ? "Payout setup is in progress" : "Get verified to receive projects"}</h2>
-            <p>{verification.verificationStatus === "PENDING" ? "Your ID documents are with the verification team." : verification.verificationStatus === "VERIFIED" ? "Your identity is approved. Razorpay Route onboarding must be complete before customers can pay you." : "Submit your ID and payout details to request verification and receive new project requests."}</p>
+            <p>{verification.verificationStatus === "PENDING" ? "Your ID documents are with the verification team." : verification.verificationStatus === "VERIFIED" ? "Your identity is approved. Customers can pay by QR, and TaskBridge will send your payout manually after the work is approved." : "Submit your ID and payout details to request verification and receive new project requests."}</p>
           </div>
           {verification.verificationStatus !== "PENDING" && verification.verificationStatus !== "VERIFIED" && <Link to={`/providers/${user.id}#verification`}><button>{verification.verificationStatus === "NEEDS_CHANGES" ? "Continue verification" : "Get verified"}</button></Link>}
         </section>

@@ -77,7 +77,7 @@ export default function Layout() {
       <div className="message-notifications" aria-live="polite" aria-relevant="additions">
         {messages.map((message) => <div className="message-notification" role="status" key={message.id}>
           <Link to={`/jobs/${message.jobId}`} onClick={() => dismissMessage(message.id)}>
-            <b>{message.senderName} sent you a message</b>
+            <b>{message.title || `${message.senderName} sent you a message`}</b>
             <span>{message.jobTitle}</span>
             <p>{message.preview}</p>
           </Link>

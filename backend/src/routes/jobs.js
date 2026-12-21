@@ -11,7 +11,7 @@ import { auth, role } from "../lib/auth.js";
 import { audit } from "../lib/audit.js";
 import { emitJob, emitUser } from "../realtime.js";
 import { split } from "../services/money.js";
-import { createPayout, sendPayout } from "../services/payouts.js";
+import { createPayout } from "../services/payouts.js";
 
 const r = Router();
 const ACTIVE = ["IN_PROGRESS", "SUBMITTED", "REVISION_REQUESTED"];
@@ -85,7 +85,7 @@ r.post("/", auth, role("CUSTOMER"), ah(async (req, res) => {
   });
   await audit(req.user.id, "job.created", { jobId: job.id });
   emitUser(job.providerId, "message:notification", {
-    id: job.messages[0].id, jobId: job.id, jobTitle: job.title, senderName: req.user.name,
+    id: job.messages[0].id, type: "request", title: "New work request", jobId: job.id, jobTitle: job.title, senderName: req.user.name,
     preview: d.message.slice(0, 180), createdAt: job.messages[0].createdAt,
   });
   res.status(201).json({ id: job.id });
@@ -112,7 +112,7 @@ r.post("/:id/messages", auth, role("CUSTOMER", "PROVIDER"), ah(async (req, res) 
   done(res, job.id);
   const recipientId = req.user.id === job.customerId ? job.providerId : job.customerId;
   emitUser(recipientId, "message:notification", {
-    id: message.id, jobId: job.id, jobTitle: job.title, senderName: req.user.name,
+    id: message.id, type: "message", title: "New message", jobId: job.id, jobTitle: job.title, senderName: req.user.name,
     preview: body.slice(0, 180), createdAt: message.createdAt,
   });
 }));
@@ -127,10 +127,20 @@ r.post("/:id/offers", auth, role("CUSTOMER", "PROVIDER"), ah(async (req, res) =>
     const provider = await prisma.providerProfile.findUnique({ where: { userId: job.providerId }, select: { negotiationEnabled: true } });
     if (!provider?.negotiationEnabled) throw new HttpError(403, "This provider has set a fixed price. You can still discuss the project in chat or accept the provider's offer.");
   }
-  await prisma.$transaction([
-    prisma.offer.updateMany({ where: { jobId: job.id, status: "PENDING" }, data: { status: "COUNTERED" } }),
-    prisma.offer.create({ data: { ...d, jobId: job.id, senderId: req.user.id } }),
-  ]);
+  const offer = await prisma.$transaction(async (tx) => {
+    // Serialize offer creation with acceptance so a request cannot leave a new
+    // pending offer behind after another offer has already been accepted.
+    const open = await tx.job.updateMany({ where: { id: job.id, status: "NEGOTIATING" }, data: { updatedAt: new Date() } });
+    if (!open.count) throw new HttpError(409, "Offers can only be sent while negotiating");
+    await tx.offer.updateMany({ where: { jobId: job.id, status: "PENDING" }, data: { status: "COUNTERED" } });
+    return tx.offer.create({ data: { ...d, jobId: job.id, senderId: req.user.id } });
+  });
+  const recipientId = req.user.id === job.customerId ? job.providerId : job.customerId;
+  const price = (d.amount / 100).toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  emitUser(recipientId, "message:notification", {
+    id: offer.id, type: "offer", title: "New offer", jobId: job.id, jobTitle: job.title, senderName: req.user.name,
+    preview: `${req.user.name} sent an offer for ₹${price}.`, createdAt: offer.createdAt,
+  });
   done(res, job.id);
 }));
 
@@ -144,10 +154,17 @@ r.post("/offers/:offerId/respond", auth, role("CUSTOMER", "PROVIDER"), ah(async 
   if (offer.status !== "PENDING" || job.status !== "NEGOTIATING") throw new HttpError(409, "This offer is no longer open");
 
   if (action === "reject") {
-    await prisma.offer.update({ where: { id: offer.id }, data: { status: "REJECTED" } });
+    const changed = await prisma.offer.updateMany({ where: { id: offer.id, status: "PENDING" }, data: { status: "REJECTED" } });
+    if (!changed.count) throw new HttpError(409, "This offer is no longer open");
+    emitUser(offer.senderId, "message:notification", {
+      id: offer.id, type: "offer-response", title: "Offer declined", jobId: job.id, jobTitle: job.title, senderName: req.user.name,
+      preview: `${req.user.name} declined your offer.`, createdAt: new Date(),
+    });
     return done(res, job.id);
   }
   await prisma.$transaction(async (tx) => {
+    const claimedJob = await tx.job.updateMany({ where: { id: job.id, status: "NEGOTIATING" }, data: { status: "AGREED" } });
+    if (!claimedJob.count) throw new HttpError(409, "This job is no longer open for offers");
     const claimed = await tx.offer.updateMany({ where: { id: offer.id, status: "PENDING" }, data: { status: "ACCEPTED" } });
     if (!claimed.count) throw new HttpError(409, "This offer is no longer open");
     const setting = await tx.platformSetting.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
@@ -159,10 +176,13 @@ r.post("/offers/:offerId/respond", auth, role("CUSTOMER", "PROVIDER"), ah(async 
       deadline: offer.deadline, revisions: offer.revisions, revisionsLeft: offer.revisions,
       customerAcceptedAt: senderIsCustomer ? offer.createdAt : now, providerAcceptedAt: senderIsCustomer ? now : offer.createdAt,
     } });
-    await tx.job.update({ where: { id: job.id }, data: { status: "AGREED" } });
     await sys(tx, job.id, "Both sides accepted the offer. The customer can now pay to start the work.");
   });
   await audit(req.user.id, "agreement.created", { jobId: job.id, offerId: offer.id });
+  emitUser(offer.senderId, "message:notification", {
+    id: offer.id, type: "offer-response", title: "Offer accepted", jobId: job.id, jobTitle: job.title, senderName: req.user.name,
+    preview: `${req.user.name} accepted your offer. The customer can now pay to start the work.`, createdAt: new Date(),
+  });
   done(res, job.id);
 }));
 
@@ -197,14 +217,13 @@ r.post("/:id/deliverables", auth, role("PROVIDER"), upload.array("files", 10), a
 r.post("/:id/approve", auth, role("CUSTOMER"), ah(async (req, res) => {
   const job = await getJob(req.params.id, req.user);
   if (job.customerId !== req.user.id) throw new HttpError(403, "Only the customer can approve the work");
-  const payout = await prisma.$transaction(async (tx) => {
+  await prisma.$transaction(async (tx) => {
     const n = await tx.job.updateMany({ where: { id: job.id, status: "SUBMITTED" }, data: { status: "COMPLETED" } });
     if (!n.count) throw new HttpError(409, "There is no submitted work to approve");
     await tx.providerProfile.update({ where: { userId: job.providerId }, data: { jobsDone: { increment: 1 } } });
-    await sys(tx, job.id, "The customer approved the work. The provider's payout has started.");
+    await sys(tx, job.id, "The customer approved the work. The administrator will send the provider's payout manually.");
     return createPayout(job.id, tx);
   });
-  await sendPayout(payout.id);
   await audit(req.user.id, "job.approved", { jobId: job.id });
   done(res, job.id);
 }));
@@ -243,9 +262,10 @@ r.post("/:id/review", auth, role("CUSTOMER"), ah(async (req, res) => {
   if (job.customerId !== req.user.id || job.status !== "COMPLETED") throw new HttpError(409, "You can review a job once it is completed");
   await prisma.$transaction(async (tx) => {
     await tx.review.create({ data: { jobId: job.id, providerId: job.providerId, reviewerId: req.user.id, ...d } });
-    const p = await tx.providerProfile.findUnique({ where: { userId: job.providerId } });
-    const count = p.ratingCount + 1;
-    await tx.providerProfile.update({ where: { userId: job.providerId }, data: { ratingCount: count, ratingAvg: Math.round(((p.ratingAvg * p.ratingCount + d.rating) / count) * 10) / 10 } });
+    const p = await tx.providerProfile.update({ where: { userId: job.providerId }, data: { ratingCount: { increment: 1 } } });
+    const previousCount = p.ratingCount - 1;
+    const ratingAvg = Math.round(((p.ratingAvg * previousCount + d.rating) / p.ratingCount) * 10) / 10;
+    await tx.providerProfile.update({ where: { userId: job.providerId }, data: { ratingAvg } });
   });
   done(res, job.id);
 }));

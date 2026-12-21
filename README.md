@@ -8,7 +8,6 @@
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=0B1F33)](https://react.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Prisma](https://img.shields.io/badge/Prisma-6-2D3748?logo=prisma&logoColor=white)](https://www.prisma.io/)
-[![Razorpay](https://img.shields.io/badge/Razorpay-Checkout%20%2B%20Route-0C33FF)](https://razorpay.com/)
 
 Discover providers, agree on an offer, pay securely, deliver the work, and approve the result — with clear roles and a built-in commission.
 
@@ -22,7 +21,7 @@ Discover providers, agree on an offer, pay securely, deliver the work, and appro
 | --- | --- | --- |
 | Find local or specialist providers | Showcase skills and portfolio work | Review provider verification requests |
 | Discuss requirements and receive offers | Manage offers, jobs, and deliverables | Monitor transactions and disputes |
-| Track progress and approve completed work | Receive payouts through Razorpay Route | Manage payout accounts and platform settings |
+| Track progress and approve completed work | Receive manual payouts after work approval | Confirm payments and manage platform settings |
 
 ---
 
@@ -41,10 +40,7 @@ flowchart LR
     API --> PRISMA[Prisma ORM]
     PRISMA --> DB
 
-    API --> RZ[Razorpay Checkout]
-    RZ -->|Route payout| PB[Provider linked account]
-    API <-->|Signed webhooks| RZ
-
+    API -->|Show platform QR and record manual payment state| PAY[UPI / bank transfer]
     API --> CL[Cloudinary]
     API --> UP[Local uploads]
 ```
@@ -58,7 +54,7 @@ flowchart LR
 | Database | PostgreSQL 16, Prisma 6 | Typed data access, migrations, and demo seeding |
 | Realtime | Socket.IO | Job chat and refresh notifications |
 | Media | Cloudinary or local disk | Profile photos, portfolios, and verification documents |
-| Payments | Razorpay Checkout + Route | Captures, commission splits, refunds, and provider payouts |
+| Payments | QR payments and manual confirmation | Payment records, commission splits, and manually sent payouts |
 
 ---
 
@@ -69,30 +65,29 @@ sequenceDiagram
     actor Customer
     actor Provider
     participant Platform as TaskBridge
-    participant Razorpay
 
     Customer->>Platform: Discover provider
     Customer->>Provider: Send requirement
     Provider->>Platform: Submit offer
     Customer->>Platform: Accept offer
     Platform-->>Customer: Create fixed-price agreement
-    Customer->>Razorpay: Pay order
-    Razorpay-->>Platform: Signed payment webhook
+    Platform-->>Customer: Show platform payment QR
+    Customer->>Platform: Report payment
+    Admin->>Platform: Confirm payment manually
     Provider->>Platform: Submit deliverable
     Customer->>Platform: Approve or request revision
-    Platform->>Razorpay: Transfer provider share
-    Razorpay-->>Platform: Transfer processed webhook
-    Platform-->>Provider: Payout recorded as paid
+    Admin->>Provider: Send provider share manually
+    Admin->>Platform: Record payout as paid
 ```
 
 ### From request to payout
 
 1. **Discover:** A customer opens a provider profile and discusses the task.
 2. **Offer:** Both parties agree on the same price and commission terms.
-3. **Pay:** Razorpay Checkout secures the customer's payment.
+3. **Pay:** The customer scans the TaskBridge QR. An admin confirms the payment before work starts.
 4. **Deliver:** The provider submits a link, file, or written deliverable.
 5. **Review:** The customer approves the work or requests a revision.
-6. **Payout:** TaskBridge transfers the provider's share and retains the commission.
+6. **Payout:** After approval, the admin sends the provider's share manually and retains the commission.
 
 ---
 
@@ -122,10 +117,12 @@ npm run db:seed
 npm run dev
 ```
 
-Set `JWT_SECRET` to a long random value before starting the API. Keep `RAZORPAY_MOCK=true` for local development.
+Set `JWT_SECRET` to a long random value before starting the API. Set `PAYMENT_QR_IMAGE_URL` and `PAYMENT_UPI_ID` before enabling payments.
 
 API: **http://localhost:4000**  
 Health check: **http://localhost:4000/api/health**
+
+Database readiness: **http://localhost:4000/api/ready**
 
 ### 3. Start the frontend
 
@@ -216,7 +213,8 @@ DIRECT_URL="postgresql://postgres:postgres@localhost:5433/taskbridge"
 JWT_SECRET="replace-with-a-long-random-secret"
 CLIENT_URL="http://localhost:5173"
 PORT=4000
-RAZORPAY_MOCK=true
+PAYMENT_QR_IMAGE_URL=https://your-domain.example/payment-qr.png
+PAYMENT_UPI_ID=your-upi-id@bank
 ```
 
 Generate a strong encryption key for provider payout details:
@@ -255,59 +253,11 @@ The backend may store files in `backend/uploads`. This directory is intentionall
 
 ## Payments
 
-All amounts are stored as integer paise. The commission rate is fixed in the agreement when both parties accept.
+All amounts are stored as integer paise. The initial release uses a platform owned QR code: customers scan and pay the agreed amount, report that they paid, and an admin confirms the transfer against the account statement before work starts. After customer approval, an admin sends the provider's share manually and records it in the admin dashboard. Dispute refunds are also handled manually.
 
-```mermaid
-flowchart TD
-    A[Agreement accepted] --> B[Customer payment order]
-    B --> C{Razorpay capture}
-    C -->|Mock mode| D[Local simulated payment]
-    C -->|Live mode| E[Verified payment signature]
-    D --> F[Provider submits deliverable]
-    E --> F
-    F --> G{Customer decision}
-    G -->|Approve| H[Transfer provider share]
-    G -->|Request revision| I[Provider revises]
-    H --> J[Commission remains in platform balance]
-    H --> K[Webhook marks payout paid]
-```
-
-- Browser payment signatures are verified.
-- Razorpay webhooks provide independent confirmation.
-- Event IDs are de-duplicated.
-- State guards prevent duplicate payments or approval actions.
-- If a transfer occurred, refunds use `payments.refund` with `reverse_all`.
-
-### Mock mode
-
-`RAZORPAY_MOCK=true` in `.env.example` simulates checkout, transfers, and refunds without Razorpay keys. Mock mode refuses to start with `NODE_ENV=production`.
-
-### Prepare for real payments
-
-1. Request Razorpay Route access and confirm your business is eligible.
-2. Onboard providers as linked accounts and collect their required KYC.
-3. Add provider `acc_...` IDs from **Admin → Provider payout accounts**.
-4. Set `RAZORPAY_MOCK=false`.
-5. Configure:
-
-   ```dotenv
-   RAZORPAY_KEY_ID=
-   RAZORPAY_KEY_SECRET=
-   RAZORPAY_WEBHOOK_SECRET=
-   ```
-
-6. Register `https://YOUR-API/api/webhooks/razorpay` for:
-   - `payment.captured`
-   - `order.paid`
-   - `payment.failed`
-   - `transfer.processed`
-   - `transfer.failed`
-   - `refund.processed`
-
-Ask a chartered accountant about GST and platform tax duties. Gateway fees apply to the full payment before the split.
+Set `PAYMENT_QR_IMAGE_URL` to a publicly reachable image URL and `PAYMENT_UPI_ID` to the displayed UPI ID in `backend/.env`. Do not enable customer payments until the QR has been configured.
 
 ---
-
 ## API Map
 
 | Area | Main routes |
@@ -316,9 +266,9 @@ Ask a chartered accountant about GST and platform tax duties. Gateway fees apply
 | Providers | `GET /api/providers`, `GET /api/providers/:id`, `PATCH /api/providers/me` |
 | Verification | Provider verification request and admin review routes under `/api/verification` |
 | Jobs | Details, messages, offers, deliverables, approval, revision, disputes, reviews, and cancellation under `/api/jobs` |
-| Payments | `POST /api/payments/jobs/:id/order`, `POST /api/payments/verify`, `POST /api/webhooks/razorpay` |
-| Admin | Overview, settings, transactions, disputes, payout retries, payout accounts, and reviews under `/api/admin` |
-| Health | `GET /api/health` |
+| Payments | `POST /api/payments/jobs/:id/order`, `POST /api/payments/:paymentId/mark-sent`, admin confirmation under `/api/admin/payments/:id/confirm` |
+| Admin | Overview, settings, transactions, disputes, manual payout records, and reviewers under `/api/admin` |
+| Health | `GET /api/health` (process), `GET /api/ready` (database) |
 
 Chat messages are saved through REST. Socket.IO only informs participants that they should refresh data; authorization remains enforced by the API.
 
@@ -331,9 +281,9 @@ Chat messages are saved through REST. Socket.IO only informs participants that t
 - Job details, chat, and files are restricted to participants.
 - Zod validates request inputs.
 - Helmet and a `CLIENT_URL`-restricted CORS policy are enabled.
-- Sign-in and API surfaces have rate limiting.
-- Payment and webhook signatures use constant-time verification.
-- Duplicate webhook events and duplicate state transitions are guarded.
+- Sign-in and registration have rate limiting.
+- Payment confirmations and payout records require an admin action.
+- Duplicate payment state transitions are guarded.
 - Uploads are limited to 50 MB; executable types are blocked.
 - Files are served only to job participants with `nosniff`.
 - Money and dispute actions are recorded in the audit log.
@@ -373,9 +323,10 @@ taskbridge/
 - [ ] Move uploads from local disk to durable Cloudinary or object storage.
 - [ ] Replace demo credentials and rotate JWT, database, payment, Cloudinary, and encryption secrets.
 - [ ] Replace bearer tokens in `localStorage` with an `httpOnly` cookie if required by your threat model.
-- [ ] Configure real Razorpay Route accounts and KYC.
+- [ ] Configure the owner's payment QR and verify the account receiving funds.
 - [ ] Add email verification, password reset, and notifications.
 - [ ] Add automated tests and CI validation.
 - [ ] Set up structured logging, backups, monitoring, and restore drills.
+- [ ] If running multiple API instances, configure a Socket.IO adapter and sticky sessions for realtime events.
 - [ ] Publish terms, refund/dispute policies, and provider responsibilities.
 - [ ] Confirm applicable GST and platform tax obligations.

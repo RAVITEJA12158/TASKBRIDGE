@@ -21,9 +21,10 @@
     "helmet": "^8.0.0",
     "jsonwebtoken": "^9.0.2",
     "multer": "^2.0.0",
-    "razorpay": "^2.9.4",
     "socket.io": "^4.8.0",
     "zod": "^3.23.8"
   },
-  "devDependencies": { "prisma": "^6.0.0" }
+  "devDependencies": {
+    "prisma": "^6.0.0"
+  }
 }
