@@ -138,25 +138,9 @@ Frontend: **http://localhost:5173**
 
 ---
 
-## Demo Accounts
-
-The shared demo password is `Demo@12345`. The admin password is `Admin@12345`.
-
-| Role | Email |
-| --- | --- |
-| Customer | `asha@demo.dev` |
-| Provider | `ravi@demo.dev` |
-| Provider | `meera@demo.dev` |
-| Provider | `kiran@demo.dev` |
-| Admin | `admin@taskbridge.dev` |
-
-Ravi and Kiran are seeded as verified demo providers. Meera remains unverified. Demo credentials are public and must only be used locally.
-
----
-
 ## Try a Complete Flow
 
-1. Sign in as `asha@demo.dev`.
+1. Sign in with a customer account.
 2. Open a provider profile and send a message.
 3. Sign in as the provider in another browser window.
 4. Reply and submit an offer.
@@ -321,7 +305,7 @@ taskbridge/
 ## Production Checklist
 
 - [ ] Move uploads from local disk to durable Cloudinary or object storage.
-- [ ] Replace demo credentials and rotate JWT, database, payment, Cloudinary, and encryption secrets.
+- [ ] Rotate JWT, database, payment, Cloudinary, and encryption secrets.
 - [ ] Replace bearer tokens in `localStorage` with an `httpOnly` cookie if required by your threat model.
 - [ ] Configure the owner's payment QR and verify the account receiving funds.
 - [ ] Add email verification, password reset, and notifications.
