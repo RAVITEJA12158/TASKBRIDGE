@@ -84,8 +84,8 @@ export default function Profile() {
   const Buttons = ({ onSave, extra }) => (
     <div className="row2"><button onClick={onSave}>Save</button><button className="o" onClick={() => setEd(null)}>Cancel</button>{extra}</div>
   );
-  const WorkForm = ({ onSave, extra }) => (
-    <div className="wk">
+  const workForm = ({ id, onSave, extra }) => (
+    <div className="wk" key={id}>
       <label>Title<input value={d.title} onChange={set("title")} /></label>
       <label>Description<textarea value={d.description} onChange={set("description")} /></label>
       <label>Link (optional)<input value={d.link} onChange={set("link")} placeholder="https://" /></label>
@@ -141,10 +141,10 @@ export default function Profile() {
 
           <div className="card">
             <div className="row"><h2>Selected projects</h2>{own && !ed && <button className="ic" aria-label="Add work" onClick={() => start("w-new", { title: "", description: "", link: "" })}>+</button>}</div>
-            {ed === "w-new" && <WorkForm onSave={() => save(() => api("/providers/me/works", { method: "POST", body: workBody() }))} />}
+            {ed === "w-new" && workForm({ id: "w-new", onSave: () => save(() => api("/providers/me/works", { method: "POST", body: workBody() })) })}
             {p.works.map((w) => ed === w.id ? (
-              <WorkForm key={w.id} onSave={() => save(() => api(`/providers/me/works/${w.id}`, { method: "PATCH", body: workBody() }))}
-                extra={<button className="o dg" onClick={() => save(() => api(`/providers/me/works/${w.id}`, { method: "DELETE" }))}>Delete</button>} />
+              workForm({ id: w.id, onSave: () => save(() => api(`/providers/me/works/${w.id}`, { method: "PATCH", body: workBody() })),
+                extra: <button className="o dg" onClick={() => save(() => api(`/providers/me/works/${w.id}`, { method: "DELETE" }))}>Delete</button> })
             ) : (
               <div className="wk" key={w.id}>
                 <div className="row"><b>{w.title}</b>{pen(w.id, { title: w.title, description: w.description, link: w.link || "" })}</div>

@@ -52,7 +52,6 @@ body {
     radial-gradient(ellipse 68rem 40rem at 2% 0%,var(--canvas-start),transparent 72%),
     radial-gradient(ellipse 54rem 38rem at 100% 24%,var(--canvas-end),transparent 72%),
     var(--bg);
-  background-attachment:fixed;
   color:var(--tx);
   font:15px/1.55 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif;
 }

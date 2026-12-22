@@ -17,5 +17,7 @@ export function Steps({ status }) {
   );
 }
 
-export const Avatar = ({ name, src = "" }) => <div className="av">{src ? <img src={src} alt={`${name || "Provider"} profile`} /> : name?.[0]}</div>;
+const thumb = (url) => url.replace("/image/upload/", "/image/upload/c_fill,g_face,w_200,h_200,f_auto,q_auto/");
+
+export const Avatar = ({ name, src = "" }) => <div className="av">{src ? <img src={thumb(src)} loading="lazy" decoding="async" alt={`${name || "Provider"} profile`} /> : name?.[0]}</div>;
 export const Err = ({ children }) => (children ? <div className="toast" role="alert">{children}</div> : null);

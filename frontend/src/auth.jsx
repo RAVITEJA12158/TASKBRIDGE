@@ -10,7 +10,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     if (!getToken()) return setReady(true);
-    api("/auth/me").then((d) => setUser(d.user)).catch(() => setToken(null)).finally(() => setReady(true));
+    api("/auth/me").then((d) => setUser(d.user)).catch((e) => { if (e.status === 401) setToken(null); }).finally(() => setReady(true));
   }, []);
 
   const enter = (d) => { setToken(d.token); setUser(d.user); };

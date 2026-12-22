@@ -29,7 +29,7 @@ export async function api(path, { method = "GET", body, form } = {}) {
   if (!res.headers.get("content-type")?.includes("application/json")) {
     throw new Error("TaskBridge received a page instead of an API response. Check that VITE_API_URL points to the backend origin.");
   }
-  if (!res.ok) throw new Error(data.error || "Something went wrong");
+  if (!res.ok) throw Object.assign(new Error(data.error || "Something went wrong"), { status: res.status });
   return data;
 }
 

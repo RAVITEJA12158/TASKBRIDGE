@@ -123,7 +123,7 @@ export default function Providers() {
               <p className="mut">Customers can leave a review after you complete their job. Reviews are read only.</p>
             </div>
             <div className="provider-reviews-summary">
-              <b>â˜… {reviewSummary?.ratingAvg ? reviewSummary.ratingAvg.toFixed(1) : "New"}</b>
+              <b>★ {reviewSummary?.ratingAvg ? reviewSummary.ratingAvg.toFixed(1) : "New"}</b>
               <span>{reviewSummary?.ratingCount || 0} {reviewSummary?.ratingCount === 1 ? "review" : "reviews"}</span>
             </div>
             <button className="o" onClick={loadReviews} disabled={reviewsLoading}>{reviewsLoading ? "Refreshing..." : "Refresh"}</button>
@@ -132,7 +132,7 @@ export default function Providers() {
           {reviewSummary?.reviews?.length ? <div className="provider-review-list">
             {reviewSummary.reviews.map((review) => (
               <article className="provider-review-item" key={review.id}>
-                <div className="provider-review-meta"><b>â˜… {review.rating}/5</b><span>{review.job.customer.name} Â· {review.job.title}</span><time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString()}</time></div>
+                <div className="provider-review-meta"><b>★ {review.rating}/5</b><span>{review.job.customer.name} · {review.job.title}</span><time dateTime={review.createdAt}>{new Date(review.createdAt).toLocaleDateString()}</time></div>
                 <p>{review.comment || <span className="mut">Customer left a rating without a written comment.</span>}</p>
               </article>
             ))}
