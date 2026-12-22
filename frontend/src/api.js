@@ -10,11 +10,16 @@ export const setToken = (t) => {
 };
 
 export async function api(path, { method = "GET", body, form } = {}) {
-  const res = await fetch(`${API_BASE_URL}/api${path}`, {
-    method,
-    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: form || (body ? JSON.stringify(body) : undefined),
-  });
+  let res;
+  try {
+    res = await fetch(`${API_BASE_URL}/api${path}`, {
+      method,
+      headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body ? { "Content-Type": "application/json" } : {}) },
+      body: form || (body ? JSON.stringify(body) : undefined),
+    });
+  } catch {
+    throw new Error("Can’t reach TaskBridge’s API. Start the backend and check VITE_API_URL if it runs on another address.");
+  }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || "Something went wrong");
   return data;

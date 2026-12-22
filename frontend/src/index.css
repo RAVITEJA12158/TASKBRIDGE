@@ -482,6 +482,8 @@ th { color:var(--mut); font-size:.72rem; font-weight:650; }
   .logo { font-size:1rem; }
   .logo small { display:none; }
   .who { font-size:.76rem; }
+  .who>span:nth-child(2) { max-width:min(25vw,120px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .who>button { padding:7px 9px; font-size:.74rem; }
   .who .role-tag { display:none; }
   .appearance-trigger { padding:7px; font-size:0; }
   .appearance-trigger .appearance-dot { width:15px; height:15px; }
@@ -652,6 +654,7 @@ th { color:var(--mut); font-size:.72rem; font-weight:650; }
   .logo { gap:7px; font-size:.95rem; }
   .logo i { width:31px; height:31px; }
   .who { gap:6px; font-size:.7rem; }
+  .who>span:nth-child(2) { max-width:23vw; }
   .who .user-avatar { width:29px; height:29px; }
   .bar .appearance-trigger { padding:6px; }
   .appearance-panel { position:fixed; top:68px; right:10px; width:min(252px,calc(100vw - 20px)); }

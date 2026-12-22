@@ -136,6 +136,12 @@ npm run dev
 
 Frontend: **http://localhost:5173**
 
+To open the development app on a phone connected to the same Wi-Fi, find your
+computer's local network address and visit `http://<computer-ip>:5173`. Keep the
+API running on the computer; Vite forwards `/api` and Socket.IO traffic to it.
+For a deployed frontend, set `VITE_API_URL` to the backend's public origin before
+building the frontend.
+
 ---
 
 ## Try a Complete Flow
