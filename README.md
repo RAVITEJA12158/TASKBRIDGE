@@ -140,8 +140,11 @@ To open the development app on a phone connected to the same Wi-Fi, find your
 computer's local network address and visit `http://<computer-ip>:5173`. Keep the
 API running on the computer; Vite forwards `/api` and Socket.IO traffic to it.
 For a deployed frontend, set `VITE_API_URL` to the backend's public origin before
-building the frontend. In Vercel, add `VITE_API_URL` under the project's
-Environment Variables, then redeploy. The backend must be deployed separately
+building the frontend. Set it to the backend origin, such as
+`https://api.example.com` (a trailing `/api` is also accepted). In Vercel, add
+`VITE_API_URL` under the project's Environment Variables, then redeploy. The
+included `frontend/vercel.json` routes direct visits and refreshes of React pages
+back to the frontend app. The backend must be deployed separately
 with its database and backend environment variables configured; this repository
 does not provide a Vercel API function or rewrite for the Express server. The
 login URL is a `POST` endpoint, so opening `/api/auth/login` directly in a

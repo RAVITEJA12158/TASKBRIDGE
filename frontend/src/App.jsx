@@ -11,7 +11,7 @@ import Verification from "./pages/Verification.jsx";
 
 function Guard({ roles, children }) {
   const { user, ready } = useAuth();
-  if (!ready) return null;
+  if (!ready) return <div className="card empty" role="status"><h2>Loading your account</h2><p className="mut">Restoring your session…</p></div>;
   if (!user) return <Navigate to="/login" replace />;
   if (roles && !roles.includes(user.role)) return <Navigate to="/" replace />;
   return children;

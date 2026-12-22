@@ -1,4 +1,9 @@
-export const API_BASE_URL = (import.meta.env.VITE_API_URL || "").replace(/\/+$/, "");
+// Accept either an API origin or an origin ending in /api. This keeps the
+// client from accidentally requesting /api/api/... when deployed settings
+// include the API prefix.
+export const API_BASE_URL = (import.meta.env.VITE_API_URL || "")
+  .replace(/\/+$/, "")
+  .replace(/\/api$/i, "");
 
 let token = localStorage.getItem("tb_token");
 
@@ -21,6 +26,9 @@ export async function api(path, { method = "GET", body, form } = {}) {
     throw new Error("Can’t reach TaskBridge’s API. Start the backend and check VITE_API_URL if it runs on another address.");
   }
   const data = await res.json().catch(() => ({}));
+  if (!res.headers.get("content-type")?.includes("application/json")) {
+    throw new Error("TaskBridge received a page instead of an API response. Check that VITE_API_URL points to the backend origin.");
+  }
   if (!res.ok) throw new Error(data.error || "Something went wrong");
   return data;
 }
