@@ -17,7 +17,13 @@ if (process.env.NODE_ENV === "production" && (jwtSecret.length < 32 || /replace-
 
 export const config = {
   port: Number(process.env.PORT) || 4000,
-  clientUrl: process.env.CLIENT_URL || "http://localhost:5173",
+  clientOrigins: [...new Set([
+    "http://localhost:5173",
+    "https://taskbridge-gy7x76j6k-raviteja12158-projects.vercel.app",
+    "https://taskbridge.vercel.app",
+    "https://taskbridge-taupe.vercel.app",
+    ...(process.env.CLIENT_URL || "").split(",").map((origin) => origin.trim()).filter(Boolean),
+  ])],
   jwtSecret,
   uploadDir: path.resolve(backendDir, process.env.UPLOAD_DIR || "uploads"),
   bankDataKey: process.env.BANK_DATA_ENCRYPTION_KEY || "",

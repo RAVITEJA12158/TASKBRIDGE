@@ -23,7 +23,12 @@ initRealtime(server);
 
 app.set("trust proxy", 1);
 app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
-app.use(cors({ origin: config.clientUrl }));
+app.use(cors({
+  origin(origin, callback) {
+    // Requests without an Origin header (for example, health checks) are valid.
+    callback(null, !origin || config.clientOrigins.includes(origin));
+  },
+}));
 
 app.use(express.json({ limit: "100kb" }));
 app.get("/api/health", (_req, res) => res.json({ ok: true }));

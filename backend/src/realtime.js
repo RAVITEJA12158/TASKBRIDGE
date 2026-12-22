@@ -8,7 +8,13 @@ let io;
 // Sockets only broadcast "something changed" to people in a job room.
 // All writes go through the REST API, so every rule is enforced in one place.
 export function initRealtime(server) {
-  io = new Server(server, { cors: { origin: config.clientUrl } });
+  io = new Server(server, {
+    cors: {
+      origin(origin, callback) {
+        callback(null, !origin || config.clientOrigins.includes(origin));
+      },
+    },
+  });
   io.use(async (socket, next) => {
     try {
       const payload = verify(socket.handshake.auth?.token);
